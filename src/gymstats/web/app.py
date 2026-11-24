@@ -374,7 +374,8 @@ def main(argv: list[str] | None = None) -> int:
         extensions["cache"].refresh(datetime.now(settings.tz).date(), datetime.now(settings.tz))
     except Exception:
         log.exception("could not warm forecast cache")
-    app.start_background()
+    if settings.scheduler_enabled:
+        app.start_background()
     from waitress import serve
 
     log.info("serving Gymstats on http://%s:%s", settings.host, settings.port)
