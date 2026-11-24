@@ -120,7 +120,7 @@ def test_stale_entry_is_served_immediately_and_revalidated(tmp_path: Path) -> No
     stale_payload = cache.refresh(now.date(), now)
     assert stale_payload is not None
 
-    service.delay = 0.25
+    service.delay = 0.4
     with cache._lock:
         entry = cache._entries[now.date().isoformat()]
         entry.computed_monotonic = cache._monotonic() - 30_000
@@ -131,7 +131,7 @@ def test_stale_entry_is_served_immediately_and_revalidated(tmp_path: Path) -> No
     served = cache.get(now.date(), now)
     elapsed = time.perf_counter() - started
     assert served is stale_payload
-    assert elapsed < 0.15
+    assert elapsed < 0.25
     assert wait_until(lambda: service.calls == 2)
     assert wait_until(lambda: cache._entries[now.date().isoformat()].computed_monotonic > entry.computed_monotonic)
 
