@@ -43,10 +43,11 @@ class ModelMetrics:
 
 
 def _fit_one(
-    frame: pd.DataFrame,
-    target: str,
-    quantile: float | None,
+    x: pd.DataFrame,
+    y: np.ndarray,
+    weight: np.ndarray | None,
     *,
+    quantile: float | None,
     max_iter: int,
     learning_rate: float,
     max_leaf_nodes: int,
@@ -72,9 +73,6 @@ def _fit_one(
         early_stopping=False,
         random_state=seed,
     )
-    x = feature_matrix(frame)
-    y = frame[target].to_numpy(dtype=float)
-    weight = frame["weight"].to_numpy(dtype=float) if "weight" in frame else None
     with threadpool_limits(limits=threads or None):
         model.fit(x, y, sample_weight=weight)
     return model
@@ -100,13 +98,23 @@ def train_quantile_models(
         if quick
         else dict(max_iter=360, learning_rate=0.055, max_leaf_nodes=63, min_samples_leaf=40, l2_regularization=1.0)
     )
+    x_full = feature_matrix(frame)
+    # HistGradientBoosting fails when a feature has only one distinct value in
+    # the training window (e.g. a holiday flag during a quiet period).  Drop
+    # those columns and persist the selected list in the artifact.
+    active = [column for column in x_full.columns if x_full[column].nunique(dropna=True) > 1]
+    if not active:
+        raise ValueError("all features are constant")
+    x = x_full[active]
+    y = frame["y"].to_numpy(dtype=float)
+    weight = frame["weight"].to_numpy(dtype=float) if "weight" in frame else None
     models: dict[str, Any] = {}
     for key, quantile in (("q10", 0.1), ("q50", 0.5), ("q90", 0.9)):
-        models[key] = _fit_one(frame, "y", quantile, threads=threads, seed=seed, **tuning)
+        models[key] = _fit_one(x, y, weight, quantile=quantile, threads=threads, seed=seed, **tuning)
     # A squared-error model is a useful candidate for the point forecast; keep
     # it out of the artifact unless it wins on validation.
-    point = _fit_one(frame, "y", None, threads=threads, seed=seed, **tuning)
-    return models, {"point": point, "tuning": tuning}
+    point = _fit_one(x, y, weight, quantile=None, threads=threads, seed=seed, **tuning)
+    return models, {"point": point, "tuning": tuning, "feature_names": active}
 
 
 def _pinball(y: np.ndarray, prediction: np.ndarray, quantile: float) -> float:
@@ -179,7 +187,7 @@ class ModelBundle:
     calibration: dict[str, dict[str, float]] = field(default_factory=dict)
 
     def predict(self, frame: pd.DataFrame) -> pd.DataFrame:
-        x = feature_matrix(frame)
+        x = feature_matrix(frame, list(self.feature_names))
         out = pd.DataFrame(index=frame.index)
         for key, model in self.models.items():
             out[key] = model.predict(x)
@@ -236,6 +244,7 @@ def make_bundle(
     *,
     data_watermark: dict[str, Any],
     trained_through: str | None,
+    feature_names: list[str] | None = None,
 ) -> ModelBundle:
     version = datetime.now().strftime("%Y%m%dT%H%M%S")
     return ModelBundle(
@@ -246,6 +255,7 @@ def make_bundle(
         trained_at=datetime.now().astimezone().isoformat(timespec="seconds"),
         data_watermark=data_watermark,
         trained_through=trained_through,
+        feature_names=tuple(feature_names or FEATURE_COLUMNS),
     )
 
 
@@ -290,9 +300,14 @@ def model_metrics_dict(metrics: ModelMetrics) -> dict[str, Any]:
     return metrics.as_dict()
 
 
-def choose_median_model(models: dict[str, Any], point: Any, validation_frame: pd.DataFrame) -> tuple[dict[str, Any], dict[str, float]]:
+def choose_median_model(
+    models: dict[str, Any],
+    point: Any,
+    validation_frame: pd.DataFrame,
+    feature_names: list[str] | None = None,
+) -> tuple[dict[str, Any], dict[str, float]]:
     """Choose between quantile-0.5 and squared-error point models on validation."""
-    x = feature_matrix(validation_frame)
+    x = feature_matrix(validation_frame, feature_names or list(FEATURE_COLUMNS))
     y = validation_frame["y"].to_numpy(dtype=float)
     candidates = {"q50": models["q50"], "point": point}
     scores = {name: float(np.mean(np.abs(model.predict(x) - y))) for name, model in candidates.items()}

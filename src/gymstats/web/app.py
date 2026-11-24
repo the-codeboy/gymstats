@@ -118,7 +118,7 @@ def create_app(
         canonical = f"{settings.site_url}/de/" if lang == "de" else f"{settings.site_url}/"
         alternate = f"{settings.site_url}/" if lang == "de" else f"{settings.site_url}/de/"
         initial_json = _dumps(payload)
-        etag = _etag("html", lang, payload["date"], payload.get("updated_at"), payload.get("forecast_meta", {}).get("generated_at"), initial_json)
+        etag = _etag("html", lang, payload["date"], payload.get("updated_at"), (payload.get("forecast_meta") or {}).get("generated_at"), initial_json)
         if request.if_none_match.contains(etag):
             response = make_response("", 304)
             response.set_etag(etag)
@@ -171,7 +171,7 @@ def create_app(
         if payload is None:
             return {"error": "no data for this date"}, 404
         body = _dumps(payload)
-        etag = _etag("api", payload["date"], payload.get("updated_at"), payload.get("forecast_meta", {}).get("generated_at"), body)
+        etag = _etag("api", payload["date"], payload.get("updated_at"), (payload.get("forecast_meta") or {}).get("generated_at"), body)
         if request.if_none_match.contains(etag):
             response = make_response("", 304)
             response.set_etag(etag)

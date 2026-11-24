@@ -186,8 +186,7 @@
     layer.appendChild(line);
     layer.appendChild(dot);
     svg.appendChild(layer);
-    const rect = el("rect", { x: 42, y: 18, width: 942, height: 312, fill: "transparent" });
-    rect.style.pointerEvents = "all";
+    const rect = el("rect", { x: 42, y: 18, width: 942, height: 312, fill: "transparent", "pointer-events": "all" });
     layer.appendChild(rect);
 
     function update(event) {
