@@ -74,7 +74,56 @@ class Gym(db.Model):
         
         return {'labels': df_resampled.index.strftime('%Y-%m-%d %H:%M:%S').tolist(), 'approximated_spline': approximate_spline.tolist()}
 
+    @app.route('/forecast')
+    def get_forecast():
+        """Generate GAN-based forecast for a specific date"""
+        from gan import load_generator_and_predict
+        
+        date_str = request.args.get('date')
+        # If no date provided, use today's date as string
+        if not date_str:
+            date_str = date.today().strftime('%Y-%m-%d')
+        
+        try:
+            # Generate forecast using the GAN (predictions will go until gym closes)
+            forecast_data = load_generator_and_predict(
+                # db_path=db_path,
+                target_date=date_str,
+                # n_hourly_avgs=48,
+                # n_recent_minutes=120,
+                # seq_length=360,  # Prediction chunk size (will chain multiple if needed)
+                # noise_dim=10,
+                # model_path=os.path.join(basedir, 'generator.pth'),
+                # num_samples=5
+            )
+            
+            # Apply smoothing to predictions if we have data
+            if forecast_data.get('predictions') and len(forecast_data['predictions']) > 5:
+                # Convert to DataFrame for resampling (similar to real data processing)
+                timestamps = pd.to_datetime(forecast_data['timestamps'])
+                raw_predictions = np.array(forecast_data['predictions'])
+                
+                # Create DataFrame with timestamp index
+                df_forecast = pd.DataFrame({
+                    'people': raw_predictions
+                }, index=timestamps)
+                
+                # Resample to 10-minute averages to reduce fluctuations
+                df_resampled = df_forecast.resample('10min').mean()
+                
+                # Apply spline smoothing (same as real data)
+                smoothed_predictions = fit_spline(df_resampled['people'].values)
+                
+                # Update the forecast data with smoothed predictions at 10-min intervals
+                forecast_data['timestamps'] = df_resampled.index.strftime('%Y-%m-%d %H:%M:%S').tolist()
+                forecast_data['predictions'] = smoothed_predictions.tolist()
+            
+            return forecast_data
+        except Exception as e:
+            # Return error message if forecast generation fails
+            return {'error': str(e), 'timestamps': [], 'predictions': []}, 500
+
 if __name__ == '__main__':
-    app.run(debug=True)
-    #from waitress import serve# uncomment in production
-    serve(app, host="0.0.0.0", port=8080)
+    #app.run(debug=True)
+    from waitress import serve# uncomment in production
+    serve(app, host="0.0.0.0", port=8081)

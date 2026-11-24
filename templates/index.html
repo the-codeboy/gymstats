@@ -12,8 +12,11 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.min.js"
         integrity="sha384-BBtl+eGJRgqQAUMxJ7pMwbEyER4l1g+O15P+16Ep7Q9Q+zqX6gSbd85u4mG4QzX+"
         crossorigin="anonymous"></script>
-    <script defer data-domain="gymstats.the-codeboy.com"
-        src="https://plausible.the-codeboy.com/js/script.outbound-links.js"></script>
+    <script
+    src="https://rybbit.the-codeboy.com/api/script.js"
+    data-site-id="022b86999f4d"
+    defer
+></script>
     <style>
         #chart {
             border: 1px solid #ddd;
@@ -63,7 +66,7 @@
                     the <a href="https://buchung.hsz.rwth-aachen.de/angebote/aktueller_zeitraum/_Auslastung.html"
                         target="_blank">the hochschulsport website</a>. The data is updated automatically every minute
                 </p>
-                <p class="text-center text-danger">This is still a work in progress - Forecasts coming soon!</p>
+                <p class="text-center text-success">Now featuring AI-powered forecasts</p>
                 <!-- Navbar -->
                 <nav class="navbar navbar-expand-lg navbar-light bg-light">
                     <div class="container-fluid">
@@ -110,43 +113,6 @@
                 <canvas id="chart"></canvas>
             </div>
         </div>
-        <div class="row justify-content-center">
-            <h2 class="text-center">Related Projects</h2>
-        </div>
-        <div class="row justify-content-center">
-            <div class="col-lg-4">
-                <div class="card mb-3">
-                    <div class="card-body">
-                        <h3 class="card-title text-center">RWTF</h3>
-                        <p class="card-text text-center">After making this I found a project by <a
-                                href="https://github.com/dorian-K" target="_blank">dorian-K</a>, that does pretty much
-                            the same thing. You can check it out <a href="https://rwtf.dorianko.ch/"
-                                target="_blank">here</a></p>
-                    </div>
-                </div>
-            </div>
-            <div class="col-lg-4">
-                <div class="card mb-3">
-                    <div class="card-body">
-                        <h3 class="card-title text-center">Studyscraper</h3>
-                        <p class="card-text text-center"><a href="https://study.the-codeboy.com"
-                                target="_blank">Studyscraper</a> was a website that allowed you to download documents
-                            from Studydrive for free. Unfortunately I had to recently shut it down because they
-                            threatened me with legal action.</p>
-                    </div>
-                </div>
-            </div>
-            <div class="col-lg-4">
-                <div class="card mb-3">
-                    <div class="card-body">
-                        <h3 class="card-title text-center">HTWR</h3>
-                        <p class="card-text text-center">HTWR is a website a friend of mine made. It has lots of helpful
-                            and funny resources to help computer science students studying at RWTH. Check it out <a
-                                href="https://htwr-aachen.de" target="_blank">here</a></p>
-                    </div>
-                </div>
-            </div>
-        </div>
         <div style="height: 1000px;"></div>
 
         <h2>RWTH Gym Occupancy Tracker</h2>
@@ -182,10 +148,29 @@
                 url += '?startdate=' + startDate + '&enddate=' + endDate;
             }
 
+            // Fetch historical data
             fetch(url)
                 .then(response => response.json())
                 .then(json => {
                     data = json;
+                    
+                    // Fetch forecast data
+                    return fetch('/forecast?date=' + startDate);
+                })
+                .then(response => response.json())
+                .then(forecastData => {
+                    // Add forecast to data object
+                    if (forecastData && forecastData.timestamps && !forecastData.error) {
+                        data.forecast_labels = forecastData.timestamps;
+                        data.forecast_values = forecastData.predictions;
+                    } else {
+                        data.forecast_labels = [];
+                        data.forecast_values = [];
+                    }
+                    updateChart();
+                })
+                .catch(error => {
+                    console.error('Error fetching data:', error);
                     updateChart();
                 });
         }
@@ -252,10 +237,30 @@
                 chart.data.labels = data.labels;
                 chart.data.datasets[0].data = values;
                 chart.data.datasets[0].borderWidth = data.labels.length < 2 ? 5 : 2;
+                
+                // Update forecast dataset
+                if (data.forecast_labels && data.forecast_labels.length > 0) {
+                    chart.data.datasets[1].data = data.forecast_values.map((val, idx) => ({
+                        x: data.forecast_labels[idx],
+                        y: val
+                    }));
+                } else {
+                    chart.data.datasets[1].data = [];
+                }
+                
                 chart.options.scales.x.min = startTime;
                 chart.options.scales.x.max = endTime;
                 chart.update();
             } else {
+                // Prepare forecast data
+                var forecastData = [];
+                if (data.forecast_labels && data.forecast_labels.length > 0) {
+                    forecastData = data.forecast_values.map((val, idx) => ({
+                        x: data.forecast_labels[idx],
+                        y: val
+                    }));
+                }
+                
                 chart = new Chart(ctx, {
                     type: 'line',
                     data: {
@@ -272,11 +277,12 @@
                             },
                             {
                                 label: 'Forecast',
-                                data: [],
+                                data: forecastData,
                                 borderColor: 'rgb(255, 99, 132)',
-                                borderWidth: 5,
+                                borderWidth: 3,
+                                borderDash: [5, 5],
                                 fill: true,
-                                backgroundColor: 'rgba(255, 99, 132, 0.2)',
+                                backgroundColor: 'rgba(255, 99, 132, 0.1)',
                                 pointRadius: 0,
                             }
                         ]
@@ -287,7 +293,7 @@
                                 display: true
                             },
                             tooltip: {
-                                enabled: true
+                                enabled: false
                             }
                         },
                         scales: {

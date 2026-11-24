@@ -79,7 +79,9 @@ if __name__ == '__main__':
     c.execute('''CREATE TABLE IF NOT EXISTS gym
             (timestamp DATETIME, people integer)''')
     save_people_at_the_gym()
-    schedule.every().second.do(save_people_at_the_gym)
+    conn.close()
+    exit()
+    schedule.every().minute.do(save_people_at_the_gym)
     try:
         while True:
             try:
