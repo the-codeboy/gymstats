@@ -189,7 +189,7 @@ def create_app(
     @app.get("/api/health")
     def api_health():
         try:
-            watermark = db.watermark(settings.db_path)
+            watermark = db.watermark(settings.db_path, include_count=True)
         except Exception:
             log.exception("health check: database unavailable")
             return {"status": "error", "database": "unavailable"}, 500
