@@ -1,0 +1,40 @@
+[Unit]
+Description=Gymstats web (waitress)
+Documentation=https://github.com/the-codeboy/gymstats
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gymstats
+Group=gymstats
+WorkingDirectory=/opt/gymstats
+EnvironmentFile=-/etc/gymstats/gymstats.env
+Environment=GYMSTATS_HOME=/var/lib/gymstats
+Environment=GYMSTATS_DB=/var/lib/gymstats/people_at_the_gym.db
+Environment=GYMSTATS_VAR=/var/lib/gymstats
+Environment=GYMSTATS_SCHEDULER=1
+Environment=GYMSTATS_HOST=127.0.0.1
+Environment=GYMSTATS_PORT=8081
+ExecStart=/opt/gymstats/.venv/bin/gymstats-web
+Restart=always
+RestartSec=2s
+KillSignal=SIGTERM
+TimeoutStopSec=20s
+
+# Keep the web process responsive but stop model refreshes from monopolising
+# the host.  It should never compete with the scraper for disk.
+CPUQuota=200%
+MemoryMax=1G
+Nice=5
+IOSchedulingClass=idle
+IOSchedulingPriority=7
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/gymstats
+
+[Install]
+WantedBy=multi-user.target

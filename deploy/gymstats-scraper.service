@@ -1,0 +1,37 @@
+[Unit]
+Description=Gymstats occupancy scraper
+Documentation=https://github.com/the-codeboy/gymstats
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gymstats
+Group=gymstats
+WorkingDirectory=/opt/gymstats
+EnvironmentFile=-/etc/gymstats/gymstats.env
+Environment=GYMSTATS_HOME=/var/lib/gymstats
+Environment=GYMSTATS_DB=/var/lib/gymstats/people_at_the_gym.db
+Environment=GYMSTATS_VAR=/var/lib/gymstats
+ExecStart=/opt/gymstats/.venv/bin/gymstats-scraper --interval 60
+Restart=always
+RestartSec=10s
+KillSignal=SIGTERM
+TimeoutStopSec=30s
+
+# OCR is CPU bound but only runs once per minute.  Nice/idle IO keeps the web
+# request path first in line.
+CPUQuota=50%
+MemoryMax=512M
+Nice=10
+IOSchedulingClass=idle
+IOSchedulingPriority=7
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/gymstats
+
+[Install]
+WantedBy=multi-user.target

@@ -111,19 +111,28 @@ def init_db(path: str | Path) -> None:
         conn.commit()
 
 
-def watermark(path: str | Path) -> dict[str, object]:
+def watermark(path: str | Path, *, include_count: bool = False) -> dict[str, object]:
     """A cheap version marker for caches.
 
-    MAX(rowid) changes on every insert, even when an older timestamp is
-    backfilled; that is exactly what cache invalidation needs.
+    ``MAX(rowid)`` changes on every insert, even when an older timestamp is
+    backfilled; that is exactly what cache invalidation needs.  The individual
+    aggregate queries use the timestamp/rowid indexes, while a combined
+    ``MIN(timestamp), MAX(timestamp)`` or a ``COUNT(*)`` would scan the whole
+    table.  Counting is therefore opt-in for CLI/diagnostics.
     """
     with connect(path) as conn:
-        row = conn.execute("SELECT MAX(rowid) AS max_rowid, MAX(timestamp) AS max_ts, COUNT(*) AS n FROM gym").fetchone()
-    return {
-        "max_rowid": int(row["max_rowid"] or 0),
-        "max_timestamp": row["max_ts"],
-        "rows": int(row["n"] or 0),
+        max_rowid = conn.execute("SELECT MAX(rowid) FROM gym").fetchone()[0]
+        max_ts = conn.execute("SELECT MAX(timestamp) FROM gym").fetchone()[0]
+        rows = None
+        if include_count:
+            rows = conn.execute("SELECT COUNT(*) FROM gym").fetchone()[0]
+    result: dict[str, object] = {
+        "max_rowid": int(max_rowid or 0),
+        "max_timestamp": max_ts,
     }
+    if rows is not None:
+        result["rows"] = int(rows)
+    return result
 
 
 def latest_observation(path: str | Path) -> tuple[datetime | None, int | None]:
@@ -161,11 +170,15 @@ def fetch_all_observations(path: str | Path, start: datetime | None = None) -> l
 
 
 def observation_range(path: str | Path) -> tuple[datetime | None, datetime | None]:
+    # Two independent aggregate lookups can each use the timestamp index;
+    # SQLite turns a combined MIN/MAX on this table into a full index scan.
     with connect(path) as conn:
-        row = conn.execute("SELECT MIN(timestamp) AS lo, MAX(timestamp) AS hi FROM gym").fetchone()
-    if not row or row["lo"] is None:
+        lo, hi = conn.execute(
+            "SELECT (SELECT MIN(timestamp) FROM gym), (SELECT MAX(timestamp) FROM gym)"
+        ).fetchone()
+    if lo is None:
         return None, None
-    return parse_timestamp(row["lo"]), parse_timestamp(row["hi"])
+    return parse_timestamp(lo), parse_timestamp(hi)
 
 
 def last_observation_before(path: str | Path, moment: datetime) -> tuple[datetime | None, int | None]:

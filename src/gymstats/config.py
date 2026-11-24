@@ -54,6 +54,8 @@ class Settings:
     forecast_active_seconds: int = 300
     forecast_idle_seconds: int = 3600
     forecast_night_seconds: int = 6 * 3600
+    forecast_cold_wait_seconds: float = 1.5
+    forecast_scheduler_interval: float = 30.0
     day_start_hour: int = 6
     day_end_hour: int = 23
     max_capacity: int = 200
@@ -106,6 +108,12 @@ def load_settings() -> Settings:
         forecast_active_seconds=_env_int("GYMSTATS_FORECAST_ACTIVE_SECONDS", 300),
         forecast_idle_seconds=_env_int("GYMSTATS_FORECAST_IDLE_SECONDS", 3600),
         forecast_night_seconds=_env_int("GYMSTATS_FORECAST_NIGHT_SECONDS", 6 * 3600),
+        forecast_cold_wait_seconds=float(os.getenv("GYMSTATS_FORECAST_COLD_WAIT_SECONDS", "1.5")),
+        forecast_scheduler_interval=float(os.getenv("GYMSTATS_SCHEDULER_INTERVAL_SECONDS", "30")),
+        day_start_hour=_env_int("GYMSTATS_DAY_START_HOUR", 6),
+        day_end_hour=_env_int("GYMSTATS_DAY_END_HOUR", 23),
+        max_capacity=_env_int("GYMSTATS_MAX_CAPACITY", 200),
+        forecast_days_ahead=_env_int("GYMSTATS_FORECAST_DAYS_AHEAD", 6),
         weather_enabled=_env_bool("GYMSTATS_WEATHER", True),
         weather_lat=float(os.getenv("GYMSTATS_WEATHER_LAT", "50.7797")),
         weather_lon=float(os.getenv("GYMSTATS_WEATHER_LON", "6.0806")),
