@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ code }} — Gymstats</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#f2f2ee">
+  <link rel="stylesheet" href="/static/style.css?v={{ asset_version or '2' }}">
+</head>
+<body>
+  <header class="site-header">
+    <a class="wordmark" href="/">Gymstats<span class="wordmark-dot">.</span></a>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="date-line">{{ code }}</p>
+        <h1>{{ message }}</h1>
+        <p class="lede">The page you asked for is not available. <a href="/">Go to today's occupancy</a>.</p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

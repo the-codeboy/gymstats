@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ copy.title }}</title>
+  <meta name="description" content="{{ copy.description }}">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  <meta name="author" content="the-codeboy">
+  <meta name="theme-color" content="#f2f2ee">
+  <link rel="canonical" href="{{ canonical }}">
+  <link rel="alternate" hreflang="en" href="{{ site_url }}/">
+  <link rel="alternate" hreflang="de" href="{{ site_url }}/de/">
+  <link rel="alternate" hreflang="x-default" href="{{ site_url }}/">
+  <link rel="icon" href="/static/favicon.svg?v={{ asset_version }}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/favicon.svg?v={{ asset_version }}">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ site_name }}">
+  <meta property="og:title" content="{{ copy.title }}">
+  <meta property="og:description" content="{{ copy.description }}">
+  <meta property="og:url" content="{{ canonical }}">
+  <meta property="og:image" content="{{ og_image }}">
+  <meta property="og:image:alt" content="Gymstats — live occupancy and forecast for the RWTH GYM">
+  <meta property="og:locale" content="{{ 'de_DE' if lang == 'de' else 'en_GB' }}">
+  <meta property="og:locale:alternate" content="{{ 'en_GB' if lang == 'de' else 'de_DE' }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ copy.title }}">
+  <meta name="twitter:description" content="{{ copy.description }}">
+  <meta name="twitter:image" content="{{ og_image }}">
+
+  <link rel="preload" href="/static/fonts/archivo-latin.woff2?v={{ asset_version }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
+  <script defer src="/static/app.js?v={{ asset_version }}"></script>
+  {% for item in structured %}
+  <script type="application/ld+json">{{ item | tojson }}</script>
+  {% endfor %}
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <a class="wordmark" href="/" aria-label="Gymstats home">Gymstats<span class="wordmark-dot">.</span></a>
+    <nav class="site-nav" aria-label="Site">
+      <a href="{{ source_url }}" rel="noopener noreferrer">Data source</a>
+      <a href="{{ gym_url }}" rel="noopener noreferrer">RWTH GYM</a>
+      <a href="{{ '/de/' if lang == 'en' else '/' }}{% if payload.date and not payload.is_today %}?date={{ payload.date }}{% endif %}" lang="{{ 'de' if lang == 'en' else 'en' }}" hreflang="{{ 'de' if lang == 'en' else 'en' }}">{{ 'Deutsch' if lang == 'en' else 'English' }}</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="page-title">
+      <div class="hero-copy">
+        <p class="date-line" id="pretty-date">{{ copy.pretty_date }}{% if payload.is_today %} · <span class="live-mark">live</span>{% endif %}</p>
+        <h1 id="page-title">{{ copy.h1 }}</h1>
+        <p class="lede">{{ copy.lede }}</p>
+      </div>
+      <div class="now{% if not payload.current %} now-empty{% endif %}" aria-live="polite" aria-atomic="true">
+        {% if payload.current %}
+        <p class="now-number"><span id="current-count">{{ copy.current_count }}</span><span class="now-unit">{{ copy.status_prefix }}</span></p>
+        <p class="now-status"><span id="current-verdict">{{ copy.verdict }}</span><span class="now-sep"> · </span><span id="current-at">{{ copy.updated_label }} {{ copy.current_at }}</span></p>
+        {% elif payload.is_future %}
+        <p class="now-number"><span class="now-placeholder">—</span><span class="now-unit">{{ copy.status_prefix }}</span></p>
+        <p class="now-status">Forecast only</p>
+        {% else %}
+        <p class="now-number"><span class="now-placeholder">—</span><span class="now-unit">{{ copy.status_prefix }}</span></p>
+        <p class="now-status">No reading for this day</p>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="chart-section" aria-labelledby="chart-title">
+      <h2 class="visually-hidden" id="chart-title">{{ copy.h1 }}</h2>
+      <div class="weekbar">
+        <a class="week-arrow{% if not payload.week.can_prev %} is-disabled{% endif %}" href="?date={{ payload.week.prev }}#chart" aria-label="Previous week"{% if not payload.week.can_prev %} tabindex="-1" aria-disabled="true"{% endif %}>←</a>
+        <ol class="weekdays">
+          {% for day in payload.week.days %}
+          <li>
+            {% if day.enabled %}
+            <a class="day{% if day.selected %} is-selected{% endif %}{% if day.is_today %} is-today{% endif %}" href="?date={{ day.date }}#chart"{% if day.selected %} aria-current="page"{% endif %}>
+              <span class="day-name">{{ copy.weekdays_short[loop.index0] }}</span>
+              <span class="day-number">{{ day.day }}</span>
+            </a>
+            {% else %}
+            <span class="day is-disabled"><span class="day-name">{{ copy.weekdays_short[loop.index0] }}</span><span class="day-number">{{ day.day }}</span></span>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ol>
+        <a class="week-arrow{% if not payload.week.can_next %} is-disabled{% endif %}" href="?date={{ payload.week.next }}#chart" aria-label="Next week"{% if not payload.week.can_next %} tabindex="-1" aria-disabled="true"{% endif %}>→</a>
+      </div>
+
+      <figure class="chart-figure" id="chart">
+        <svg id="chart-svg" viewBox="0 0 1000 360" role="img" aria-labelledby="chart-desc" preserveAspectRatio="xMidYMid meet"></svg>
+        <p id="chart-desc" class="visually-hidden">Occupancy of the RWTH GYM on {{ copy.pretty_date }}, with a forecast for the remaining hours.</p>
+        <div class="chart-tooltip" id="chart-tooltip" hidden></div>
+        <figcaption class="chart-caption">
+          <span><span class="legend-line legend-actual"></span> observed</span>
+          <span><span class="legend-line legend-forecast"></span> forecast <span class="legend-band"></span></span>
+          <span class="chart-note">Shaded area: 80% uncertainty</span>
+        </figcaption>
+      </figure>
+
+      <dl class="stats">
+        <div><dt>{{ copy.peak[0] }}</dt><dd id="stat-peak">{{ copy.peak[1] }}</dd></div>
+        <div><dt>{{ copy.average[0] }}</dt><dd id="stat-average">{{ copy.average[1] }}</dd></div>
+        <div><dt>{{ copy.last_week[0] }}</dt><dd id="stat-last-week">{{ copy.last_week[1] }}</dd></div>
+        <div><dt>{{ copy.quiet[0] }}</dt><dd id="stat-quiet">{{ copy.quiet[1] }}</dd></div>
+      </dl>
+
+      <div class="forecast-line">
+        <p><strong>{{ copy.best_label }}</strong> <span id="best-text">{{ copy.best_text }}</span></p>
+        <p class="forecast-meta" id="forecast-meta">
+          {% if payload.forecast_meta %}
+          {{ payload.forecast_meta.kind }} · {{ payload.forecast_meta.generated_at[:16] | replace('T', ' ') }} · {{ payload.forecast_meta.model_version }}
+          {% else %}
+          Forecast appears once a model is available.
+          {% endif %}
+        </p>
+      </div>
+    </section>
+
+    <section class="prose" aria-labelledby="about-title">
+      <h2 id="about-title">{{ 'About the data' if lang == 'en' else 'Über die Daten' }}</h2>
+      <p>{{ copy.data_text }}</p>
+      <p>{{ copy.opening_text }}</p>
+
+      <h2>{{ 'How the forecast works' if lang == 'en' else 'Wie die Prognose entsteht' }}</h2>
+      <p>{{ copy.method }}</p>
+
+      <h2>{{ 'When is it quietest?' if lang == 'en' else 'Wann ist es am ruhigsten?' }}</h2>
+      <p>
+        {% if payload.best_time %}
+        {{ 'The quietest point in the available forecast is around' if lang == 'en' else 'Der ruhigste Zeitpunkt in der verfügbaren Prognose ist gegen' }}
+        <strong>{{ payload.best_time.quiet_at }}</strong>
+        ({{ payload.best_time.quiet_value }} {{ 'people' if lang == 'en' else 'Personen' }}).
+        {% else %}
+        {{ 'There is not enough forecast data for this day yet.' if lang == 'en' else 'Für diesen Tag liegen noch nicht genug Prognosedaten vor.' }}
+        {% endif %}
+      </p>
+
+      <details class="data-table">
+        <summary>{{ 'Half-hourly data' if lang == 'en' else 'Daten im Halbstundentakt' }}</summary>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th scope="col">{{ 'Time' if lang == 'en' else 'Uhrzeit' }}</th><th scope="col">{{ 'Observed' if lang == 'en' else 'Gemessen' }}</th><th scope="col">{{ 'Forecast' if lang == 'en' else 'Prognose' }}</th></tr></thead>
+            <tbody>
+              {% for row in table_rows %}
+              <tr><th scope="row">{{ row.time }}</th><td>{{ row.actual if row.actual is not none else '—' }}</td><td>{{ row.forecast if row.forecast is not none else '—' }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+
+    <section class="faq" aria-labelledby="faq-title">
+      <h2 id="faq-title">{{ 'Questions' if lang == 'en' else 'Fragen' }}</h2>
+      {% for item in faq %}
+      <details>
+        <summary>{{ item.q }}</summary>
+        <p>{{ item.a }}</p>
+      </details>
+      {% endfor %}
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Gymstats {{ current_year }}. {{ 'Independent project, not affiliated with RWTH Aachen.' if lang == 'en' else 'Unabhängiges Projekt, nicht mit der RWTH Aachen verbunden.' }}</p>
+    <p><a href="{{ source_url }}" rel="noopener noreferrer">Hochschulsport Auslastung</a> · <a href="{{ gym_url }}" rel="noopener noreferrer">RWTH GYM</a> · <a href="https://github.com/the-codeboy/gymstats" rel="noopener noreferrer">Source on GitHub</a></p>
+    <p><a href="{{ '/de/' if lang == 'en' else '/' }}{% if payload.date and not payload.is_today %}?date={{ payload.date }}{% endif %}" hreflang="{{ 'de' if lang == 'en' else 'en' }}">{{ 'Deutsch' if lang == 'en' else 'English' }}</a></p>
+  </footer>
+
+  <script id="initial-data" type="application/json">{{ initial_json | safe }}</script>
+</body>
+</html>
