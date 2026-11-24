@@ -115,24 +115,21 @@ def watermark(path: str | Path, *, include_count: bool = False) -> dict[str, obj
     """A cheap version marker for caches.
 
     ``MAX(rowid)`` changes on every insert, even when an older timestamp is
-    backfilled; that is exactly what cache invalidation needs.  The individual
-    aggregate queries use the timestamp/rowid indexes, while a combined
-    ``MIN(timestamp), MAX(timestamp)`` or a ``COUNT(*)`` would scan the whole
-    table.  Counting is therefore opt-in for CLI/diagnostics.
+    backfilled; that is exactly what cache invalidation needs.  Counting all
+    rows is deliberately opt-in because it scans the table and must not happen
+    on the request hot path.
     """
     with connect(path) as conn:
         max_rowid = conn.execute("SELECT MAX(rowid) FROM gym").fetchone()[0]
-        max_ts = conn.execute("SELECT MAX(timestamp) FROM gym").fetchone()[0]
-        rows = None
-        if include_count:
-            rows = conn.execute("SELECT COUNT(*) FROM gym").fetchone()[0]
-    result: dict[str, object] = {
+        max_ts_row = conn.execute(
+            "SELECT timestamp FROM gym ORDER BY timestamp DESC LIMIT 1"
+        ).fetchone()
+        count = conn.execute("SELECT COUNT(*) FROM gym").fetchone()[0] if include_count else None
+    return {
         "max_rowid": int(max_rowid or 0),
-        "max_timestamp": max_ts,
+        "max_timestamp": max_ts_row["timestamp"] if max_ts_row else None,
+        "rows": None if count is None else int(count),
     }
-    if rows is not None:
-        result["rows"] = int(rows)
-    return result
 
 
 def latest_observation(path: str | Path) -> tuple[datetime | None, int | None]:
@@ -170,15 +167,14 @@ def fetch_all_observations(path: str | Path, start: datetime | None = None) -> l
 
 
 def observation_range(path: str | Path) -> tuple[datetime | None, datetime | None]:
-    # Two independent aggregate lookups can each use the timestamp index;
-    # SQLite turns a combined MIN/MAX on this table into a full index scan.
+    # Ordered index lookups avoid SQLite's full index scan for a combined
+    # MIN/MAX aggregate.
     with connect(path) as conn:
-        lo, hi = conn.execute(
-            "SELECT (SELECT MIN(timestamp) FROM gym), (SELECT MAX(timestamp) FROM gym)"
-        ).fetchone()
-    if lo is None:
+        first = conn.execute("SELECT timestamp FROM gym ORDER BY timestamp ASC LIMIT 1").fetchone()
+        last = conn.execute("SELECT timestamp FROM gym ORDER BY timestamp DESC LIMIT 1").fetchone()
+    if first is None or last is None:
         return None, None
-    return parse_timestamp(lo), parse_timestamp(hi)
+    return parse_timestamp(first["timestamp"]), parse_timestamp(last["timestamp"])
 
 
 def last_observation_before(path: str | Path, moment: datetime) -> tuple[datetime | None, int | None]:

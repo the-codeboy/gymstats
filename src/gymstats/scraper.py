@@ -340,7 +340,11 @@ def main(argv: list[str] | None = None) -> int:
         format="%(asctime)s %(levelname)s %(message)s",
     )
     if args.once:
-        return 0 if scrape_once(settings) is not None else 1
+        try:
+            return 0 if scrape_once(settings) is not None else 1
+        except Exception:
+            log.exception("scrape failed")
+            return 1
 
     interval = max(1.0, float(args.interval))
     stopped = threading.Event()
@@ -357,7 +361,12 @@ def main(argv: list[str] | None = None) -> int:
     cache = load_image_cache(settings.images_cache_path)
     while not stopped.is_set():
         started = time.monotonic()
-        scrape_once(settings, cache=cache)
+        try:
+            scrape_once(settings, cache=cache)
+        except Exception:
+            # A locked database or a tesseract crash must not take the whole
+            # daemon down; retry on the next aligned minute.
+            log.exception("scrape iteration failed")
         elapsed = time.monotonic() - started
         if interval == 60.0:
             # Align to the wall-clock minute.  The event wait makes SIGTERM

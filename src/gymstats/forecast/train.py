@@ -98,12 +98,14 @@ def train_model(
         raise RuntimeError("could not build training/validation frames (check weather and history)")
     threads = int(os.getenv("GYMSTATS_TRAIN_THREADS", "2"))
     models, extra = train_quantile_models(frame_train, quick=quick, threads=threads, seed=seed)
-    models, point_scores = choose_median_model(models, extra["point"], frame_valid)
+    feature_names = list(extra["feature_names"])
+    models, point_scores = choose_median_model(models, extra["point"], frame_valid, feature_names)
     bundle = make_bundle(
         models,
         {},
         data_watermark=db.watermark(settings.db_path),
         trained_through=valid_days[-1].isoformat(),
+        feature_names=feature_names,
     )
     predictions = bundle.predict(frame_valid)
     metrics_before = evaluate_predictions(frame_valid, predictions)
@@ -129,10 +131,13 @@ def train_model(
     if not quick:
         frame_all = pd.concat([frame_train, frame_valid], axis=0)
         final_models, final_extra = train_quantile_models(frame_all, quick=False, threads=threads, seed=seed)
-        final_models, _ = choose_median_model(final_models, final_extra["point"], frame_valid)
+        final_features = list(final_extra["feature_names"])
+        final_models, _ = choose_median_model(final_models, final_extra["point"], frame_valid, final_features)
     else:
         final_models = models
+        final_features = feature_names
     bundle.models = final_models
+    bundle.feature_names = tuple(final_features)
     bundle.calibration = calibration
     bundle.trained_through = today.isoformat()
     bundle.data_watermark = db.watermark(settings.db_path)

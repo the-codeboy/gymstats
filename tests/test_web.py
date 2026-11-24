@@ -62,7 +62,8 @@ def web(tmp_path_factory):
     now = seed_database(settings)
     app = create_app(settings, start_scheduler=False)
     client = app.test_client()
-    return settings, app, client, now
+    yield settings, app, client, now
+    app.extensions["gymstats"]["cache"].wait_idle(10.0)
 
 
 def test_api_today_payload_contract(web) -> None:
@@ -166,14 +167,20 @@ def test_stale_database_still_offers_forecast_horizon(tmp_path: Path) -> None:
     )  # newest observation is two days old
     app = create_app(settings, start_scheduler=False)
     client = app.test_client()
-    target = datetime.now(settings.tz).date() + timedelta(days=2)
-    response = client.get(f"/api/day?date={target.isoformat()}")
-    assert response.status_code == 200
-    payload = response.get_json()
-    assert payload["range"]["forecast_through"] == (
-        datetime.now(settings.tz).date() + timedelta(days=6)
-    ).isoformat()
-    assert any(day["date"] == target.isoformat() and day["enabled"] for day in payload["week"]["days"])
+    try:
+        target = datetime.now(settings.tz).date() + timedelta(days=2)
+        response = client.get(f"/api/day?date={target.isoformat()}")
+        assert response.status_code == 200
+        payload = response.get_json()
+        assert payload["range"]["forecast_through"] == (
+            datetime.now(settings.tz).date() + timedelta(days=6)
+        ).isoformat()
+        assert any(
+            day["date"] == target.isoformat() and day["enabled"]
+            for day in payload["week"]["days"]
+        )
+    finally:
+        app.extensions["gymstats"]["cache"].wait_idle(10.0)
 
 
 def test_api_etag_returns_304(web) -> None:

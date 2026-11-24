@@ -141,6 +141,7 @@ class ForecastCache:
         self._last_request: float | None = None
         self._lock = threading.RLock()
         self._computing: set[str] = set()
+        self._threads: set[threading.Thread] = set()
         self._events: dict[str, threading.Event] = {}
         self._last_attempt: dict[str, float] = {}
         self._last_error: dict[str, str] = {}
@@ -504,18 +505,42 @@ class ForecastCache:
         finally:
             self._finish_compute(key, event)
 
+    def _run_worker(self, day: date, now: datetime, event: threading.Event) -> None:
+        try:
+            self._compute(day, now, event)
+        finally:
+            with self._lock:
+                self._threads.discard(threading.current_thread())
+
     def _spawn_refresh(self, day: date, now: datetime) -> None:
         key = day.isoformat()
         started, event = self._begin_compute(key)
         if not started or event is None:
             return
         thread = threading.Thread(
-            target=self._compute,
+            target=self._run_worker,
             args=(day, now, event),
             daemon=True,
             name=f"forecast-{key}",
         )
+        with self._lock:
+            self._threads.add(thread)
         thread.start()
+
+    def wait_idle(self, timeout: float = 5.0) -> bool:
+        """Wait for background refreshes to finish (used by tests/shutdown)."""
+        deadline = time.monotonic() + max(0.0, timeout)
+        while True:
+            with self._lock:
+                threads = [thread for thread in self._threads if thread.is_alive()]
+                computing = bool(self._computing)
+            if not threads and not computing:
+                return True
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            for thread in threads:
+                thread.join(timeout=min(0.05, remaining))
 
     def refresh(self, day: date, now: datetime | None = None, *, wait: bool = True) -> dict[str, Any] | None:
         """Force a computation.
@@ -565,6 +590,7 @@ class ForecastCache:
                 "entries": len(self._entries),
                 "by_date": entries,
                 "computing": sorted(self._computing),
+                "workers": len([thread for thread in self._threads if thread.is_alive()]),
                 "request_age_seconds": requests,
                 "refresh_count": self._refresh_count,
                 "errors": dict(self._last_error),

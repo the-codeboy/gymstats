@@ -8,6 +8,7 @@ origin.  Lag features are masked when ``target - lag > origin``.
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
@@ -247,9 +248,11 @@ def build_context(
         full[f"lag{lag_days}d_smooth"] = smooth_lag
 
     four = np.vstack([full[f"lag{lag}d"].to_numpy() for lag in (7, 14, 21, 28)])
-    with np.errstate(all="ignore"):
-        full["last4w_med"] = np.nanmedian(four, axis=0)
-        full["last4w_mean"] = np.nanmean(four, axis=0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        with np.errstate(all="ignore"):
+            full["last4w_med"] = np.nanmedian(four, axis=0)
+            full["last4w_mean"] = np.nanmean(four, axis=0)
     full["last4w_median_ratio"] = full["last4w_med"] / np.maximum(full["baseline"], 5)
     full["lag7d_delta"] = full["lag7d"] - full["baseline"]
     return FeatureContext(
@@ -389,9 +392,10 @@ def build_prediction_frame(
     return rows
 
 
-def feature_matrix(frame: pd.DataFrame) -> pd.DataFrame:
+def feature_matrix(frame: pd.DataFrame, columns: list[str] | None = None) -> pd.DataFrame:
+    columns = list(columns) if columns is not None else list(FEATURE_COLUMNS)
     out = pd.DataFrame(index=frame.index)
-    for column in FEATURE_COLUMNS:
+    for column in columns:
         out[column] = pd.to_numeric(frame[column], errors="coerce") if column in frame else np.nan
     return out.astype("float64")
 

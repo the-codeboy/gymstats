@@ -10,6 +10,7 @@ from typing import Any
 
 import pandas as pd
 
+from .. import calendar as rwth_calendar
 from .. import data as gym_data
 from .. import db
 from ..config import Settings
@@ -104,14 +105,19 @@ class DayService:
         current = None
         if is_today and last_value is not None:
             recent = self.forecast_service.series_store.get(now.replace(tzinfo=None))
-            percentile = gym_data.percentile_of_current(
-                recent.target, day, last_at.to_pydatetime(), last_value
+            open_hour, close_hour = rwth_calendar.opening_hours_for(day)
+            minute_of_day = last_at.hour * 60 + last_at.minute
+            is_open = open_hour * 60 <= minute_of_day < close_hour * 60
+            percentile = (
+                gym_data.percentile_of_current(recent.target, day, last_at.to_pydatetime(), last_value)
+                if is_open
+                else None
             )
             current = {
                 "people": round(last_value, 1),
                 "at": last_at.strftime("%H:%M"),
                 "percentile": None if percentile is None else round(percentile),
-                "verdict": gym_data.verdict(percentile, last_value),
+                "verdict": "closed" if not is_open else gym_data.verdict(percentile, last_value),
                 "stale": (now.replace(tzinfo=None) - last_at.to_pydatetime()).total_seconds() > 600,
             }
         last_week = None

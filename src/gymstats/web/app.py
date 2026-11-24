@@ -251,7 +251,7 @@ def create_app(
     @app.get("/api/health")
     def api_health():
         try:
-            watermark = db.watermark(settings.db_path)
+            watermark = db.watermark(settings.db_path, include_count=True)
         except Exception:
             log.exception("health check: database unavailable")
             return {"status": "error", "database": "unavailable"}, 500
@@ -378,13 +378,19 @@ def main(argv: list[str] | None = None) -> int:
     from waitress import serve
 
     log.info("serving Gymstats on http://%s:%s", settings.host, settings.port)
-    serve(
-        app,
-        host=settings.host,
-        port=settings.port,
-        threads=settings.threads,
-        clear_untrusted_proxy_headers=False,
-    )
+    try:
+        serve(
+            app,
+            host=settings.host,
+            port=settings.port,
+            threads=settings.threads,
+            clear_untrusted_proxy_headers=False,
+        )
+    finally:
+        # Give an in-flight background refresh a moment to write its atomic
+        # artifact instead of aborting at interpreter shutdown.
+        extensions["scheduler"].stop(wait=False)
+        extensions["cache"].wait_idle(5.0)
     return 0
 
 
