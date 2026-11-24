@@ -281,19 +281,19 @@ def _reading(
         at = current.get("at") or "—"
         line = _percentile_line(lang, current, weekday)
         if current.get("stale"):
-            line += " · Messung eventuell veraltet" if lang == "de" else " · reading may be out of date"
+            line += ", Messung eventuell veraltet" if lang == "de" else ", reading may be out of date"
         if lang == "de":
             return {
                 "kind": "current",
                 "value": str(round(count)),
                 "unit": "Personen im Gym",
-                "meta": f"Letzte Messung {at} · {line}",
+                "meta": f"Letzte Messung {at}, {line}",
             }
         return {
             "kind": "current",
             "value": str(round(count)),
             "unit": "people in the gym",
-            "meta": f"Last reading {at} · {line}",
+            "meta": f"Last reading {at}, {line}",
         }
 
     peak = _rounded(best.get("peak_value"))
@@ -304,13 +304,13 @@ def _reading(
                 "kind": "forecast",
                 "value": str(peak),
                 "unit": "Personen zur erwarteten Spitze",
-                "meta": f"Gegen {peak_at} · Prognose",
+                "meta": f"Gegen {peak_at}",
             }
         return {
             "kind": "forecast",
             "value": str(peak),
             "unit": "people at the forecast peak",
-            "meta": f"Around {peak_at} · forecast",
+            "meta": f"Around {peak_at}",
         }
 
     observed_peak = _rounded(stats.get("peak"))
@@ -320,7 +320,7 @@ def _reading(
         if lang == "de":
             meta = f"Um {at}"
             if average is not None:
-                meta += f" · Durchschnitt {average} Personen"
+                meta += f", Durchschnitt {average} Personen"
             return {
                 "kind": "past",
                 "value": str(observed_peak),
@@ -329,7 +329,7 @@ def _reading(
             }
         meta = f"At {at}"
         if average is not None:
-            meta += f" · average {average} people"
+            meta += f", average {average} people"
         return {
             "kind": "past",
             "value": str(observed_peak),
@@ -386,7 +386,7 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         quietest_at = actual_quiet["quiet_at"] if actual_quiet else "—"
         quiet_label = "Ruhigster Wert" if lang == "de" else "Quietest reading"
     display_best = None
-    if raw_best and (is_today or is_future) and forecast_summary:
+    if (is_today or is_future) and forecast_summary:
         display_best = dict(raw_best)
         display_best.update(
             {
@@ -416,14 +416,6 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
     kind = str(meta.get("kind") or ("model" if has_forecast else "none"))
     nav = NAV[lang]
     reading = _reading(lang, payload, weekday=weekday, best=best, stats=stats)
-    week_day_labels = {}
-    for item in payload["week"]["days"]:
-        item_day = date.fromisoformat(item["date"])
-        label = format_date(item_day, lang)
-        if item.get("is_today"):
-            label += ", heute" if lang == "de" else ", today"
-        week_day_labels[item["date"]] = label
-
     if is_future:
         if lang == "de":
             title = f"RWTH GYM Prognose für {short_date} | Gymstats"
@@ -556,12 +548,12 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         peak_value = f"{peak} um {peak_at}" if peak is not None else "—"
         average_value = f"{average}" if average is not None else "—"
         last_week_value = f"{_rounded(last_week.get('average'))}" if last_week.get("average") is not None else "—"
-        quiet_value = f"{quietest_at} · {quietest}" if quietest is not None else "—"
+        quiet_value = f"{quietest} um {quietest_at}" if quietest is not None else "—"
         stats_note = ""
         if observed:
             note = f"{observed} Messwerte"
             if coverage is not None:
-                note += f" · {round(coverage * 100)} % des Tages abgedeckt"
+                note += f", {round(coverage * 100)} % des Tages abgedeckt"
             stats_note = note
         if kind == "model" and forecast_time:
             forecast_note = f"Modellprognose, erstellt um {forecast_time}."
@@ -631,12 +623,12 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         peak_value = f"{peak} at {peak_at}" if peak is not None else "—"
         average_value = f"{average}" if average is not None else "—"
         last_week_value = f"{_rounded(last_week.get('average'))}" if last_week.get("average") is not None else "—"
-        quiet_value = f"{quietest_at} · {quietest}" if quietest is not None else "—"
+        quiet_value = f"{quietest} at {quietest_at}" if quietest is not None else "—"
         stats_note = ""
         if observed:
             note = f"{observed} readings"
             if coverage is not None:
-                note += f" · {round(coverage * 100)}% of the day covered"
+                note += f", {round(coverage * 100)}% of the day covered"
             stats_note = note
         if kind == "model" and forecast_time:
             forecast_note = f"Model forecast generated at {forecast_time}."
@@ -807,13 +799,13 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "is_future": is_future,
         "forecast_meta": meta,
         "week_label": _week_label(week_start, week_end, lang),
-        "week_day_labels": week_day_labels,
+        "today_label": "heute" if lang == "de" else "today",
         "chart_heading": "Der Tag im Detail" if lang == "de" else "The day in detail",
         "chart_desc": chart_desc,
         "chart_hint": (
-            "Tippen oder mit ← und → einen Wert auswählen."
+            "Tippen oder fokussieren und mit den Pfeiltasten auswählen."
             if lang == "de"
-            else "Tap the chart, or use ← and → to inspect a reading."
+            else "Tap the chart, or focus it and use the arrow keys."
         ),
         "legend_observed": "Gemessen" if lang == "de" else "Observed",
         "legend_forecast": "Prognose (Median)" if lang == "de" else "Forecast median",

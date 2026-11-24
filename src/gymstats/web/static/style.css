@@ -481,6 +481,11 @@ h1 {
   stroke-linejoin: round;
 }
 
+#chart-svg .actual-dot,
+#chart-svg .forecast-dot {
+  fill: var(--ink);
+}
+
 #chart-svg .forecast-path {
   fill: none;
   stroke: var(--ink);
@@ -992,6 +997,16 @@ summary:focus-visible {
   .site-nav {
     gap: 2px 12px;
     font-size: 0.8rem;
+  }
+
+  .site-nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .wordmark {
+    min-height: 44px;
   }
 
   .week {

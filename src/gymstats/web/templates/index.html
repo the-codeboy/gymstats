@@ -93,9 +93,10 @@
           {% for day in payload.week.days %}
           <li>
             {% if day.enabled %}
-            <a class="day{% if day.selected %} is-selected{% endif %}{% if day.is_today %} is-today{% endif %}" href="?date={{ day.date }}#day" aria-label="{{ copy.week_day_labels[day.date] }}"{% if day.selected %} aria-current="date"{% endif %}>
+            <a class="day{% if day.selected %} is-selected{% endif %}{% if day.is_today %} is-today{% endif %}" href="?date={{ day.date }}#day"{% if day.selected %} aria-current="date"{% endif %}>
               <span class="day-name">{{ copy.weekdays_short[loop.index0] }}</span>
               <span class="day-number">{{ day.day }}</span>
+              {% if day.is_today %}<span class="visually-hidden">{{ copy.today_label }}</span>{% endif %}
             </a>
             {% else %}
             <span class="day is-disabled" aria-disabled="true">
@@ -123,8 +124,10 @@
         <figcaption class="chart-caption">
           <ul class="legend">
             <li><span class="legend-line legend-observed" aria-hidden="true"></span>{{ copy.legend_observed }}</li>
+            {% if payload.forecast %}
             <li><span class="legend-line legend-forecast" aria-hidden="true"></span>{{ copy.legend_forecast }}</li>
             <li><span class="legend-band" aria-hidden="true"></span>{{ copy.legend_band }}</li>
+            {% endif %}
           </ul>
           <p class="chart-hint" id="chart-hint">{{ copy.chart_hint }}</p>
         </figcaption>

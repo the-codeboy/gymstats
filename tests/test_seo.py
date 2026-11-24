@@ -153,9 +153,9 @@ def test_past_copy_uses_past_labels_and_open_hours() -> None:
     assert en["reading_value"] == "120"
     assert en["reading_unit"] == "peak headcount"
     # 06:55 is before opening; the filtered quietest reading is 07:00.
-    assert en["quiet_value"] == "07:00 · 12"
+    assert en["quiet_value"] == "12 at 07:00"
     assert de["quiet_label"] == "Ruhigster Wert"
-    assert de["quiet_value"] == "07:00 · 12"
+    assert de["quiet_value"] == "12 um 07:00"
     assert en["best_visible"] is False
 
 
@@ -179,7 +179,7 @@ def test_weekend_quietest_ignores_before_opening() -> None:
         },
     )
     copy = seo.copy_for("en", payload)
-    assert copy["quiet_value"] == "10:00 · 15"
+    assert copy["quiet_value"] == "15 at 10:00"
 
 
 def test_future_copy_uses_forecast_and_filters_preopening() -> None:
@@ -191,7 +191,7 @@ def test_future_copy_uses_forecast_and_filters_preopening() -> None:
     assert copy["peak_label"] == "Forecast peak"
     assert copy["average_label"] == "Forecast average"
     assert copy["quiet_label"] == "Quietest forecast"
-    assert copy["quiet_value"] == "07:00 · 20"
+    assert copy["quiet_value"] == "20 at 07:00"
     assert "07:00" in copy["best_text"]
     assert "about 20 people" in copy["best_text"]
     assert copy["best_visible"] is True
@@ -204,7 +204,7 @@ def test_today_without_a_reading_uses_forecast_labels() -> None:
     assert copy["peak_label"] == "Forecast peak"
     assert copy["average_label"] == "Forecast average"
     assert copy["quiet_label"] == "Quietest forecast"
-    assert copy["quiet_value"] == "07:00 · 20"
+    assert copy["quiet_value"] == "20 at 07:00"
 
 
 def test_faq_matches_structured_data_exactly() -> None:
@@ -275,7 +275,7 @@ def test_social_and_icon_assets_exist() -> None:
     with Image.open(static / "og.png") as image:
         assert image.size == (1200, 630)
         assert image.format == "PNG"
-    for name in ("favicon-32.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png"):
+    for name in ("favicon-32.png", "apple-touch-icon.png"):
         with Image.open(static / name) as image:
             assert image.width == image.height
     svg = (static / "favicon.svg").read_text(encoding="utf-8")

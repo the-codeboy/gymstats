@@ -27,7 +27,6 @@
       peakHeadcount: "peak headcount",
       noReadings: "no readings",
       lastReading: "Last reading",
-      forecast: "forecast",
       at: "at",
       around: "Around",
       people: "people",
@@ -42,8 +41,6 @@
       busier: (percent, weekday) => `busier than ${percent} of recent ${weekday} readings at this time`,
       quieter: (percent, weekday) => `quieter than ${percent} of recent ${weekday} readings at this time`,
       stale: "reading may be out of date",
-      noForecast: "No forecast for this day.",
-      quietForecast: "Quietest forecast",
       noData: "There is no data for this day.",
     },
     de: {
@@ -52,7 +49,6 @@
       peakHeadcount: "Personen zur Tagesspitze",
       noReadings: "keine Messwerte",
       lastReading: "Letzte Messung",
-      forecast: "Prognose",
       at: "um",
       around: "Gegen",
       people: "Personen",
@@ -67,8 +63,6 @@
       busier: (percent, weekday) => `voller als ${percent} der letzten Messwerte am ${weekday} um diese Zeit`,
       quieter: (percent, weekday) => `ruhiger als ${percent} der letzten Messwerte am ${weekday} um diese Zeit`,
       stale: "Messung eventuell veraltet",
-      noForecast: "Für diesen Tag liegt keine Prognose vor.",
-      quietForecast: "Ruhigste Prognose",
       noData: "Für diesen Tag liegen keine Daten vor.",
     },
   }[lang];
@@ -189,8 +183,8 @@
     const stats = data.stats || {};
     const forecast = forecastSummary(data);
     if (data.is_today && current && number(current.people) != null) {
-      let meta = `${strings.lastReading} ${current.at || "—"} · ${percentileLine(current)}`;
-      if (current.stale) meta += ` · ${strings.stale}`;
+      let meta = `${strings.lastReading} ${current.at || "—"}, ${percentileLine(current)}`;
+      if (current.stale) meta += `, ${strings.stale}`;
       return { kind: "current", value: valueLabel(current.people), unit: strings.peopleInGym, meta };
     }
     if ((data.is_today || data.is_future) && forecast) {
@@ -198,13 +192,13 @@
         kind: "forecast",
         value: valueLabel(forecast.peak_value),
         unit: strings.peopleAtForecastPeak,
-        meta: `${strings.around} ${forecast.peak_at} · ${strings.forecast}`,
+        meta: `${strings.around} ${forecast.peak_at}`,
       };
     }
     if (number(stats.peak) != null) {
       const average = number(stats.average);
       let meta = `${strings.at} ${stats.peak_at || "—"}`;
-      if (average != null) meta += ` · ${strings.peakHeadcount} ${valueLabel(average)}`;
+      if (average != null) meta += `, ${strings.peakHeadcount} ${valueLabel(average)}`;
       return {
         kind: "past",
         value: valueLabel(stats.peak),
@@ -222,6 +216,25 @@
     setText("current-count", view.value);
     setText("current-unit", view.unit);
     setText("current-meta", view.meta);
+  }
+
+  function updateLiveTag(data) {
+    const line = document.querySelector(".date-line");
+    if (!line) return;
+    let tag = line.querySelector(".live-tag");
+    const shouldShow = Boolean(data.is_today && data.current);
+    if (shouldShow && reading) {
+      reading.setAttribute("aria-live", "polite");
+      reading.setAttribute("aria-atomic", "true");
+    }
+    if (shouldShow && !tag) {
+      tag = document.createElement("span");
+      tag.className = "live-tag";
+      tag.textContent = "Live";
+      line.appendChild(tag);
+    } else if (!shouldShow && tag) {
+      tag.remove();
+    }
   }
 
   function updateStats(data) {
@@ -245,7 +258,7 @@
     const quiet = forecastOnly ? forecast : quietestActual(data);
     setText(
       "stat-quiet",
-      quiet == null ? "—" : `${quiet.quiet_at} · ${valueLabel(quiet.quiet_value)}`,
+      quiet == null ? "—" : `${valueLabel(quiet.quiet_value)} ${strings.at} ${quiet.quiet_at}`,
     );
   }
 
@@ -288,8 +301,8 @@
       if (coverage != null) {
         statsNote +=
           lang === "de"
-            ? ` · ${Math.round(coverage * 100)} % des Tages abgedeckt`
-            : ` · ${Math.round(coverage * 100)}% of the day covered`;
+            ? `, ${Math.round(coverage * 100)} % des Tages abgedeckt`
+            : `, ${Math.round(coverage * 100)}% of the day covered`;
       }
     }
     const note = document.getElementById("stats-note");
@@ -557,7 +570,7 @@
       const point = forecastPoints[0];
       svg.appendChild(
         el("circle", {
-          class: "now-dot",
+          class: "forecast-dot",
           cx: xForTime(point[0]),
           cy: yForValue(point[2]),
           r: 3,
@@ -581,10 +594,10 @@
       if (part.length === 1) {
         actualGroup.appendChild(
           el("circle", {
+            class: "actual-dot",
             cx: xForTime(part[0][0]),
             cy: yForValue(part[0][1]),
             r: 2.5,
-            fill: "var(--ink)",
           }),
         );
         continue;
@@ -718,6 +731,7 @@
   function update(data) {
     if (!data || data.date !== payload.date) return;
     payload = data;
+    updateLiveTag(data);
     updateReading(data);
     updateStats(data);
     updateBest(data);
@@ -791,6 +805,7 @@
   }
 
   if (payload.is_today) {
+    refresh();
     setInterval(() => {
       if (!document.hidden) refresh();
     }, 60_000);
