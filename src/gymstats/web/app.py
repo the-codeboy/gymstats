@@ -7,8 +7,7 @@ import json
 import logging
 import math
 import os
-import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Any
 
 from flask import Flask, Response, abort, make_response, redirect, render_template, request, url_for
@@ -46,6 +45,54 @@ def _etag(*parts: Any) -> str:
     return digest[:32]
 
 
+def _payload_etag(kind: str, payload: dict[str, Any], *extra: Any) -> str:
+    """A stable validator for a payload.
+
+    ``now`` changes on every request and must not bust the cache; the cached
+    response may legitimately show a timestamp a few seconds old.  Everything
+    that changes the actual content (observations, forecast, stats, week) is
+    part of the hash.
+    """
+    stable = {key: value for key, value in payload.items() if key != "now"}
+    return _etag(kind, *extra, _dumps(stable))
+
+
+def _etag_matches(etag: str) -> bool:
+    """Match a raw ETag against ``If-None-Match``.
+
+    ``flask-compress`` appends an algorithm suffix to strong validators
+    (``"abc:br"``).  A browser therefore sends the suffixed value back even
+    though the application generated ``abc``.
+    """
+    header = request.if_none_match
+    if not header:
+        return False
+    try:
+        candidates = list(header)
+    except TypeError:  # pragma: no cover - very old Werkzeug fallback
+        candidates = [str(header)]
+    for raw in candidates:
+        token = str(raw).strip()
+        if token == "*":
+            return True
+        if token.upper().startswith("W/"):
+            token = token[2:].strip()
+        token = token.strip('"')
+        if token == etag or token.split(":", 1)[0] == etag:
+            return True
+    return False
+
+
+def _cache_control(payload: dict[str, Any]) -> str:
+    if payload.get("is_today"):
+        return "public, max-age=30, stale-while-revalidate=30"
+    if payload.get("is_future"):
+        # Forecasts are useful for longer than a live reading, but should not
+        # mask a retrained model for a whole hour.
+        return "public, max-age=300, stale-while-revalidate=60"
+    return "public, max-age=3600, stale-while-revalidate=300"
+
+
 def _parse_date(raw: str | None, settings: Settings) -> date:
     if not raw:
         return datetime.now(settings.tz).date()
@@ -80,6 +127,15 @@ def _table_rows(payload: dict[str, Any], settings: Settings) -> list[dict[str, A
     return rows
 
 
+def _not_modified(etag: str, *, cache_control: str, language: str | None = None) -> Response:
+    response = make_response("", 304)
+    response.set_etag(etag)
+    response.headers["Cache-Control"] = cache_control
+    if language:
+        response.headers["Content-Language"] = language
+    return response
+
+
 def create_app(
     settings: Settings | None = None,
     *,
@@ -93,12 +149,27 @@ def create_app(
     app.config.update(
         SEND_FILE_MAX_AGE_DEFAULT=3600,
         MAX_CONTENT_LENGTH=15 * 1024 * 1024,
+        COMPRESS_ALGORITHM=["br", "gzip"],
+        COMPRESS_MIN_SIZE=500,
+        COMPRESS_MIMETYPES=[
+            "text/html",
+            "text/css",
+            "text/plain",
+            "text/xml",
+            "application/xml",
+            "application/javascript",
+            "application/json",
+            "application/manifest+json",
+            "image/svg+xml",
+        ],
     )
     Compress(app)
     service = forecast_service or ForecastService(settings)
     cache = ForecastCache(settings, service)
     day_service = DayService(settings, service, cache)
-    scheduler = ForecastScheduler(cache, settings)
+    scheduler = ForecastScheduler(
+        cache, settings, interval=settings.forecast_scheduler_interval
+    )
     app.extensions["gymstats"] = {
         "settings": settings,
         "service": service,
@@ -112,17 +183,17 @@ def create_app(
         payload = day_service.get(day)
         if payload is None:
             abort(404, description="no data for this date")
+        cache_control = _cache_control(payload)
+        language = "de" if lang == "de" else "en"
+        etag = _payload_etag("html", payload, lang, ASSET_VERSION)
+        if _etag_matches(etag):
+            return _not_modified(etag, cache_control=cache_control, language=language)
         copy = seo.copy_for(lang, payload)
         faq = seo.faq_for(lang, payload)
         structured = seo.json_ld(lang, payload, settings.site_url)
         canonical = f"{settings.site_url}/de/" if lang == "de" else f"{settings.site_url}/"
         alternate = f"{settings.site_url}/" if lang == "de" else f"{settings.site_url}/de/"
         initial_json = _dumps(payload)
-        etag = _etag("html", lang, payload["date"], payload.get("updated_at"), (payload.get("forecast_meta") or {}).get("generated_at"), initial_json)
-        if request.if_none_match.contains(etag):
-            response = make_response("", 304)
-            response.set_etag(etag)
-            return response
         html = render_template(
             "index.html",
             lang=lang,
@@ -144,12 +215,8 @@ def create_app(
         )
         response = make_response(html)
         response.set_etag(etag)
-        response.headers["Cache-Control"] = (
-            "public, max-age=30, stale-while-revalidate=30"
-            if payload["is_today"]
-            else "public, max-age=3600, stale-while-revalidate=300"
-        )
-        response.headers["Content-Language"] = "de" if lang == "de" else "en"
+        response.headers["Cache-Control"] = cache_control
+        response.headers["Content-Language"] = language
         return response
 
     @app.get("/")
@@ -170,20 +237,15 @@ def create_app(
         payload = day_service.get(day)
         if payload is None:
             return {"error": "no data for this date"}, 404
+        cache_control = _cache_control(payload)
+        etag = _payload_etag("api", payload)
+        if _etag_matches(etag):
+            return _not_modified(etag, cache_control=cache_control)
         body = _dumps(payload)
-        etag = _etag("api", payload["date"], payload.get("updated_at"), (payload.get("forecast_meta") or {}).get("generated_at"), body)
-        if request.if_none_match.contains(etag):
-            response = make_response("", 304)
-            response.set_etag(etag)
-            return response
         response = make_response(body)
         response.mimetype = "application/json"
         response.set_etag(etag)
-        response.headers["Cache-Control"] = (
-            "public, max-age=30, stale-while-revalidate=30"
-            if payload["is_today"]
-            else "public, max-age=3600"
-        )
+        response.headers["Cache-Control"] = cache_control
         return response
 
     @app.get("/api/health")
@@ -193,14 +255,13 @@ def create_app(
         except Exception:
             log.exception("health check: database unavailable")
             return {"status": "error", "database": "unavailable"}, 500
-        scheduler_state = "running" if scheduler._thread and scheduler._thread.is_alive() else "off"
         return {
             "status": "ok",
             "time": datetime.now(settings.tz).isoformat(timespec="seconds"),
             "database": watermark,
             "model_version": service.model_version,
             "forecast_cache": cache.health(),
-            "scheduler": scheduler_state,
+            "scheduler": "running" if scheduler.running else "off",
             "weather": {
                 "observed_synced": db.get_meta(settings.db_path, "weather_observed_synced"),
                 "forecast_synced": db.get_meta(settings.db_path, "weather_forecast_synced"),
@@ -268,14 +329,25 @@ def create_app(
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        response.headers.setdefault(
+            "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
+        )
         response.headers.setdefault(
             "Content-Security-Policy",
             "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
             "font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
         )
+        response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+        response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
         if settings.site_url.startswith("https://"):
-            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+            response.headers.setdefault(
+                "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+            )
+        if request.path.startswith("/static/"):
+            # Asset URLs carry ?v=ASSET_VERSION; they can be cached forever.
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif request.path == "/api/health" or response.status_code >= 400:
+            response.headers["Cache-Control"] = "no-store"
         return response
 
     def start_background() -> None:
@@ -291,7 +363,10 @@ def create_app(
 
 def main(argv: list[str] | None = None) -> int:
     settings = get_settings()
-    logging.basicConfig(level=getattr(logging, settings.log_level, logging.INFO), format="%(asctime)s %(levelname)s %(message)s")
+    logging.basicConfig(
+        level=getattr(logging, settings.log_level, logging.INFO),
+        format="%(asctime)s %(levelname)s %(message)s",
+    )
     app = create_app(settings, start_scheduler=False)
     extensions = app.extensions["gymstats"]
     try:
@@ -299,11 +374,24 @@ def main(argv: list[str] | None = None) -> int:
         extensions["cache"].refresh(datetime.now(settings.tz).date(), datetime.now(settings.tz))
     except Exception:
         log.exception("could not warm forecast cache")
-    app.start_background()
+    if settings.scheduler_enabled:
+        app.start_background()
     from waitress import serve
 
     log.info("serving Gymstats on http://%s:%s", settings.host, settings.port)
-    serve(app, host=settings.host, port=settings.port, threads=settings.threads, clear_untrusted_proxy_headers=False)
+    try:
+        serve(
+            app,
+            host=settings.host,
+            port=settings.port,
+            threads=settings.threads,
+            clear_untrusted_proxy_headers=False,
+        )
+    finally:
+        # Give an in-flight background refresh a moment to write its atomic
+        # artifact instead of aborting at interpreter shutdown.
+        extensions["scheduler"].stop(wait=False)
+        extensions["cache"].wait_idle(5.0)
     return 0
 
 

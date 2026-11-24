@@ -1,0 +1,15 @@
+[Unit]
+Description=Retrain the Gymstats forecast model nightly
+Documentation=https://github.com/the-codeboy/gymstats
+
+[Timer]
+# Off-peak, with jitter so deployments in the same timezone do not all start
+# at once.  Persistent=true catches up after a reboot or suspended host.
+OnCalendar=*-*-* 03:15:00
+RandomizedDelaySec=30m
+Persistent=true
+AccuracySec=1m
+Unit=gymstats-retrain.service
+
+[Install]
+WantedBy=timers.target
