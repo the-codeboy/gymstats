@@ -15,6 +15,7 @@ import pandas as pd
 
 from .. import data as gym_data
 from .. import db
+from .. import calendar as rwth_calendar
 from ..config import Settings
 from ..features import build_context, build_prediction_frame
 from .baseline import baseline_predictions
@@ -147,6 +148,15 @@ class ForecastService:
                 axis=0,
             )
             values = np.clip(values, 0, self.settings.max_capacity)
+            # Before opening the gym is closed regardless of what a black-box
+            # model extrapolates.  After closing we keep the tail because the
+            # sensor genuinely reports people leaving; before opening there is
+            # no such signal.
+            open_hour, _ = rwth_calendar.opening_hours_for(target_day)
+            minutes = frame.index.hour * 60 + frame.index.minute
+            values[:, minutes < open_hour * 60] = 0.0
+            if target_day in rwth_calendar.GYM_CLOSURES:
+                values[:, :] = 0.0
             points = []
             tz = self.settings.tz
             for i, timestamp in enumerate(frame.index):

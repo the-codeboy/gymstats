@@ -58,7 +58,7 @@ def _db(argv: list[str]) -> int:
         print("database ready")
     elif args.command == "stats":
         db.init_db(settings.db_path)
-        print(json.dumps(db.watermark(settings.db_path), indent=2, default=str))
+        print(json.dumps(db.watermark(settings.db_path, include_count=True), indent=2, default=str))
     elif args.command == "compact":
         print(json.dumps(db.compact(settings.db_path), indent=2))
     return 0
