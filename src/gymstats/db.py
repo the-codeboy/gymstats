@@ -114,14 +114,16 @@ def init_db(path: str | Path) -> None:
 def watermark(path: str | Path, *, include_count: bool = False) -> dict[str, object]:
     """A cheap version marker for caches.
 
-    MAX(rowid) changes on every insert, even when an older timestamp is
+    ``MAX(rowid)`` changes on every insert, even when an older timestamp is
     backfilled; that is exactly what cache invalidation needs.  Counting all
     rows is deliberately opt-in because it scans the table and must not happen
     on the request hot path.
     """
     with connect(path) as conn:
         max_rowid = conn.execute("SELECT MAX(rowid) FROM gym").fetchone()[0]
-        max_ts_row = conn.execute("SELECT timestamp FROM gym ORDER BY timestamp DESC LIMIT 1").fetchone()
+        max_ts_row = conn.execute(
+            "SELECT timestamp FROM gym ORDER BY timestamp DESC LIMIT 1"
+        ).fetchone()
         count = conn.execute("SELECT COUNT(*) FROM gym").fetchone()[0] if include_count else None
     return {
         "max_rowid": int(max_rowid or 0),
@@ -165,6 +167,8 @@ def fetch_all_observations(path: str | Path, start: datetime | None = None) -> l
 
 
 def observation_range(path: str | Path) -> tuple[datetime | None, datetime | None]:
+    # Ordered index lookups avoid SQLite's full index scan for a combined
+    # MIN/MAX aggregate.
     with connect(path) as conn:
         first = conn.execute("SELECT timestamp FROM gym ORDER BY timestamp ASC LIMIT 1").fetchone()
         last = conn.execute("SELECT timestamp FROM gym ORDER BY timestamp DESC LIMIT 1").fetchone()
