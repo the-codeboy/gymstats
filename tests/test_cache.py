@@ -176,6 +176,24 @@ def test_cold_start_is_bounded_but_eventually_warm(tmp_path: Path) -> None:
     assert cache.get(now.date(), now)["model_version"] == "model-v1"
 
 
+def test_disk_lock_prevents_duplicate_cross_process_computation(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    first = FakeForecastService()
+    second = FakeForecastService()
+    cache_one = ForecastCache(settings, first, cold_wait=0.05)
+    cache_two = ForecastCache(settings, second, cold_wait=0.05)
+    now = datetime.now(settings.tz)
+    with cache_one._disk_lock(now.date()):
+        assert cache_two.refresh(now.date(), now) is None
+    assert second.calls == 0
+    # Once the other process has written its artifact, the second cache picks
+    # it up from disk instead of computing it again.
+    cache_one.refresh(now.date(), now)
+    assert second.calls == 0
+    assert cache_two.get(now.date(), now)["model_version"] == "model-v1"
+    assert second.calls == 0
+
+
 def test_one_computation_at_a_time(tmp_path: Path) -> None:
     settings = make_settings(tmp_path)
     service = FakeForecastService(delay=0.15)

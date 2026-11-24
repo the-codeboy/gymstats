@@ -13,6 +13,8 @@ EnvironmentFile=-/etc/gymstats/gymstats.env
 Environment=GYMSTATS_HOME=/var/lib/gymstats
 Environment=GYMSTATS_DB=/var/lib/gymstats/people_at_the_gym.db
 Environment=GYMSTATS_VAR=/var/lib/gymstats
+StateDirectory=gymstats
+StateDirectoryMode=0750
 ExecStart=/opt/gymstats/.venv/bin/gymstats-scraper --interval 60
 Restart=always
 RestartSec=10s

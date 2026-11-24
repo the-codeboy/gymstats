@@ -83,9 +83,13 @@ def _inprocess(db: Path, var: Path, requests_count: int, warmup: int, past: str)
         "api_past": f"/api/day?date={past}",
     }
     results: dict[str, Any] = {}
+    cache = app.extensions["gymstats"]["cache"]
     for name, endpoint in endpoints.items():
         for _ in range(max(0, warmup)):
             client.get(endpoint, headers={"Accept-Encoding": "gzip, br"})
+        # A cold prediction may take longer than the bounded request wait.
+        # Let the background revalidation finish before calling this warm.
+        cache.wait_idle(30.0)
         samples: list[float] = []
         sizes: list[int] = []
         statuses: set[int] = set()
