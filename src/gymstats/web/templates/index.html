@@ -60,10 +60,9 @@
         <p class="reading-figure">
           <span class="reading-number" id="current-count">{{ copy.reading_value }}</span>
           <span class="reading-unit" id="current-unit">{{ copy.reading_unit }}</span>
+          <a class="today-inline" href="{{ '/de/' if lang == 'de' else '/' }}">{{ copy.today_jump }}</a>
         </p>
       </div>
-
-      <div class="today-row"><a class="today-jump" href="{{ '/de/' if lang == 'de' else '/' }}">{{ copy.today_jump }}</a></div>
 
       <nav class="week" aria-label="{{ copy.week_nav_label }}">
         {% if payload.week.can_prev %}
