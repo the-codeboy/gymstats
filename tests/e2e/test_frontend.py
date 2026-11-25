@@ -115,7 +115,24 @@ def _check_page(page: Page, url: str, shot: str, *, mobile: bool = False) -> Non
         assert svg.locator(".forecast-band").count() >= 1
         assert svg.locator(".forecast-path").count() >= 1
     if any(point[1] is not None for point in chart_payload["actual"]):
-        assert svg.locator(".actual-path").count() >= 1
+        # A single reading is drawn as a dot, not a path.
+        assert svg.locator(".actual-path, .actual-dot").count() >= 1
+    # Missing observations must not be drawn as zero: the observed geometry
+    # has exactly one point per non-null reading inside the chart window.
+    expected_actual = [
+        point
+        for point in chart_payload["actual"]
+        if point[1] is not None
+        and chart_payload["window"]["start"] <= point[0] <= chart_payload["window"]["end"]
+    ]
+    drawn_actual = svg.locator(".actual-path, .actual-dot").evaluate_all(
+        """nodes => nodes.reduce((total, node) => {
+            if (node.tagName.toLowerCase() === "circle") return total + 1;
+            const d = node.getAttribute("d") || "";
+            return total + (d.match(/[ML]/g) || []).length;
+        }, 0)"""
+    )
+    assert drawn_actual == len(expected_actual), (drawn_actual, len(expected_actual))
     svg.scroll_into_view_if_needed()
     page.wait_for_timeout(250)
     box = page.locator(".chart-overlay").bounding_box()
