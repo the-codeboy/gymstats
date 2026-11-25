@@ -148,6 +148,7 @@ class DayService:
             "forecast": forecast or [],
             "forecast_meta": forecast_meta,
             "current": current,
+            "capacity": self.settings.max_capacity,
             "stats": stats,
             "best_windows": best_windows,
             "week": week,

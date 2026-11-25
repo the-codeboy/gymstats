@@ -165,24 +165,52 @@
     if (node) node.textContent = text;
   }
 
+  function busyContext(data, value, closed = false) {
+    const capacity = number(data.capacity);
+    const people = number(value);
+    if (capacity == null || capacity <= 0 || people == null) return "";
+    const share = Math.max(0, Math.min(1, people / capacity));
+    let label;
+    if (closed) label = lang === "de" ? "geschlossen" : "closed";
+    else if (share < 0.35) label = lang === "de" ? "ruhig" : "quiet";
+    else if (share < 0.65) label = lang === "de" ? "mäßig besucht" : "moderately busy";
+    else if (share < 0.85) label = lang === "de" ? "gut besucht" : "busy";
+    else label = lang === "de" ? "sehr voll" : "very busy";
+    const percent = Math.round(share * 100);
+    return lang === "de"
+      ? `${percent} % von ${Math.round(capacity)} Plätzen · ${label}`
+      : `${percent}% of ${Math.round(capacity)} capacity · ${label}`;
+  }
+
   function readingFor(data) {
     const current = data.current || null;
     const stats = data.stats || {};
     const forecast = forecastSummary(data);
     if (data.is_today && current && number(current.people) != null) {
-      return { kind: "current", value: valueLabel(current.people), unit: strings.peopleInGym };
+      return {
+        kind: "current",
+        value: valueLabel(current.people),
+        unit: strings.peopleInGym,
+        context: busyContext(data, current.people, current.verdict === "closed"),
+      };
     }
     if ((data.is_today || data.is_future) && forecast) {
       return {
         kind: "forecast",
         value: valueLabel(forecast.peak_value),
         unit: strings.peopleAtForecastPeak,
+        context: busyContext(data, forecast.peak_value),
       };
     }
     if (number(stats.peak) != null) {
-      return { kind: "past", value: valueLabel(stats.peak), unit: strings.peakHeadcount };
+      return {
+        kind: "past",
+        value: valueLabel(stats.peak),
+        unit: strings.peakHeadcount,
+        context: busyContext(data, stats.peak),
+      };
     }
-    return { kind: "none", value: "—", unit: strings.noReadings };
+    return { kind: "none", value: "—", unit: strings.noReadings, context: "" };
   }
 
   function updateReading(data) {
@@ -192,6 +220,7 @@
     setText("current-count", view.value);
     setText("current-unit", view.unit);
     setText("current-day", fmtWeekday.format(new Date(`${data.date}T12:00:00Z`)));
+    setText("reading-context", view.context);
   }
 
   function updateBestWindows(data) {

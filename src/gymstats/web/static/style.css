@@ -252,6 +252,7 @@ main {
 
 .reading {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 10px;
   margin: 0 0 16px;
@@ -261,8 +262,9 @@ main {
 
 .reading-figure {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
+  gap: 2px 10px;
   margin: 0;
 }
 
@@ -292,6 +294,14 @@ main {
   content: "·";
   margin-right: 8px;
   color: var(--line-strong);
+}
+
+.reading-context {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.35;
 }
 
 .reading.is-none .reading-number {
@@ -793,6 +803,10 @@ a:focus-visible {
 @media (max-width: 680px) {
   .site-footer {
     flex-direction: column;
+  }
+
+  .reading-day::before {
+    content: none;
   }
 }
 

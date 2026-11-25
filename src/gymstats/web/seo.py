@@ -214,6 +214,28 @@ def _forecast_summary(payload: dict[str, Any], day: date, is_today: bool) -> dic
     }
 
 
+def _busy_context(lang: str, value: Any, capacity: Any, *, closed: bool = False) -> str:
+    number = _num(value)
+    limit = _num(capacity)
+    if number is None or limit is None or limit <= 0:
+        return ""
+    share = max(0.0, min(1.0, number / limit))
+    if closed:
+        label = "geschlossen" if lang == "de" else "closed"
+    elif share < 0.35:
+        label = "ruhig" if lang == "de" else "quiet"
+    elif share < 0.65:
+        label = "mäßig besucht" if lang == "de" else "moderately busy"
+    elif share < 0.85:
+        label = "gut besucht" if lang == "de" else "busy"
+    else:
+        label = "sehr voll" if lang == "de" else "very busy"
+    percent = round(share * 100)
+    if lang == "de":
+        return f"{percent} % von {round(limit)} Plätzen · {label}"
+    return f"{percent}% of {round(limit)} capacity · {label}"
+
+
 def _reading(
     lang: str,
     payload: dict[str, Any],
@@ -226,23 +248,38 @@ def _reading(
     best = {} if best is None else best
     is_today = bool(payload.get("is_today"))
     is_future = bool(payload.get("is_future"))
+    capacity = payload.get("capacity")
+    current = payload.get("current") or {}
     count = _count(payload)
     if is_today and count is not None:
         unit = "Personen im RWTH GYM" if lang == "de" else "people in the RWTH gym"
-        return {"kind": "current", "value": str(round(count)), "unit": unit}
+        context = _busy_context(
+            lang, count, capacity, closed=current.get("verdict") == "closed"
+        )
+        return {"kind": "current", "value": str(round(count)), "unit": unit, "context": context}
 
     peak = _rounded(best.get("peak_value"))
     if (is_today or is_future) and peak is not None:
         unit = "Personen zur erwarteten Spitze" if lang == "de" else "people at the peak"
-        return {"kind": "forecast", "value": str(peak), "unit": unit}
+        return {
+            "kind": "forecast",
+            "value": str(peak),
+            "unit": unit,
+            "context": _busy_context(lang, peak, capacity),
+        }
 
     observed_peak = _rounded(stats.get("peak"))
     if observed_peak is not None:
         unit = "Personen zum Tageshoch" if lang == "de" else "peak headcount"
-        return {"kind": "past", "value": str(observed_peak), "unit": unit}
+        return {
+            "kind": "past",
+            "value": str(observed_peak),
+            "unit": unit,
+            "context": _busy_context(lang, observed_peak, capacity),
+        }
 
     unit = "keine Messwerte" if lang == "de" else "no readings"
-    return {"kind": "none", "value": "—", "unit": unit}
+    return {"kind": "none", "value": "—", "unit": unit, "context": ""}
 
 
 def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -559,6 +596,7 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "weekday_short": weekday_short,
         "reading_value": reading["value"],
         "reading_unit": reading["unit"],
+        "reading_context": reading["context"],
         "reading_kind": reading["kind"],
         "best_visible": best_visible,
         "best_title": best_title,

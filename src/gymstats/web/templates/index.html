@@ -75,6 +75,7 @@
           <span class="reading-unit" id="current-unit">{{ copy.reading_unit }}</span>
           <span class="reading-day" id="current-day">{{ copy.weekday }}</span>
         </p>
+        <p class="reading-context" id="reading-context">{{ copy.reading_context }}</p>
       </div>
 
       <div class="week-today" id="week-today"{% if payload.week.has_today %} hidden{% endif %}><a class="today-jump" href="{{ '/' if lang == 'de' else '/en/' }}"><span aria-hidden="true">↺</span> {{ copy.today_jump }}</a></div>
