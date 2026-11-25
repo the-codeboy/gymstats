@@ -39,6 +39,11 @@ rest of the day.
 ```bash
 # Debian/Ubuntu
 sudo apt-get install tesseract-ocr
+
+# Optional neural candidate on the server
+uv sync --extra gpu
+# CPU-only PyTorch instead:
+# uv pip install torch --index-url https://download.pytorch.org/whl/cpu
 ```
 
 ## Quick start
@@ -148,7 +153,7 @@ full fold, ablation and calibration data.
 
 A full 730-day production fit takes about 8.5 minutes of wall time with two
 threads (within the 900 CPU-second retrain cap). Warm cached requests are
-single-digit milliseconds; an uncached forecast takes ~130–150 ms.
+around 10–20 ms in the Python benchmark; an uncached forecast takes ~130–150 ms.
 
 ## Caching and response times
 
@@ -159,7 +164,7 @@ single-digit milliseconds; an uncached forecast takes ~130–150 ms.
   if a request arrived in the last five minutes. At night the TTL is six hours.
 - ETag + `304` and gzip keep repeat requests small; static assets are
   fingerprinted with `?v=` and served with a long-lived immutable cache.
-- Warm `/api/day` measures ~6–10 ms p50 and ~9–15 ms p95 on the development
+- Warm `/api/day` measures ~12–20 ms p50 and ~16–25 ms p95 on the development
   machine with the full 618k-row database and a 7.7 MB model. A cold page is
   bounded by a short wait and filled by the background refresh.
   `scripts/benchmark.py` reproduces the numbers.
