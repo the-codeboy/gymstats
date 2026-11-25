@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ copy.title }}</title>
+  <meta name="description" content="{{ copy.description }}">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ecece8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#171915" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="{{ canonical }}">
+  <link rel="alternate" hreflang="en" href="{{ site_url }}/">
+  <link rel="alternate" hreflang="de" href="{{ site_url }}/de/">
+  <link rel="alternate" hreflang="x-default" href="{{ site_url }}/">
+  <link rel="icon" href="/static/favicon.svg?v={{ asset_version }}" type="image/svg+xml">
+  <link rel="icon" href="/static/favicon-32.png?v={{ asset_version }}" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ asset_version }}">
+  <link rel="manifest" href="/manifest.webmanifest">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ site_name }}">
+  <meta property="og:title" content="{{ copy.title }}">
+  <meta property="og:description" content="{{ copy.description }}">
+  <meta property="og:url" content="{{ canonical }}">
+  <meta property="og:image" content="{{ og_image }}">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="{{ copy.h1 }} — {{ copy.pretty_date }}">
+  <meta property="og:locale" content="{{ 'de_DE' if lang == 'de' else 'en_GB' }}">
+  <meta property="og:locale:alternate" content="{{ 'en_GB' if lang == 'de' else 'de_DE' }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ copy.title }}">
+  <meta name="twitter:description" content="{{ copy.description }}">
+  <meta name="twitter:image" content="{{ og_image }}">
+  <meta name="twitter:image:alt" content="{{ copy.h1 }} — {{ copy.pretty_date }}">
+
+  <link rel="preload" href="/static/fonts/archivo-latin.woff2?v={{ asset_version }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
+  <script defer src="/static/app.js?v={{ asset_version }}"></script>
+  {% for item in structured %}
+  <script type="application/ld+json">{{ item | tojson }}</script>
+  {% endfor %}
+</head>
+<body>
+  <a class="skip-link" href="#main">{{ copy.skip_link }}</a>
+
+  <header class="site-header">
+    <a class="wordmark" href="{{ '/de/' if lang == 'de' else '/' }}">Gymstats<span class="wordmark-mark" aria-hidden="true"></span></a>
+    <p class="site-context">{{ copy.site_context }}</p>
+    <nav class="site-nav" aria-label="{{ copy.site_nav }}">
+      <a href="#about">{{ copy.about_nav }}</a>
+      <a href="#data">{{ copy.data_nav }}</a>
+      <a href="{{ '/de/' if lang == 'en' else '/' }}{% if not payload.is_today %}?date={{ payload.date }}{% endif %}" lang="{{ copy.lang_switch_lang }}" hreflang="{{ copy.lang_switch_lang }}">{{ copy.lang_switch }}</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="intro" aria-labelledby="page-title">
+      <p class="date-line">
+        <span>{{ copy.pretty_date }}</span>
+        {% if payload.is_today and payload.current %}<span class="live-tag">Live</span>{% endif %}
+      </p>
+      <div class="intro-grid">
+        <div class="intro-copy">
+          <h1 id="page-title">{{ copy.h1 }}</h1>
+          <p class="lede">{{ copy.lede }}</p>
+        </div>
+        <div class="reading is-{{ copy.reading_kind }}"{% if payload.is_today %} aria-live="polite" aria-atomic="true"{% endif %}>
+          <p class="reading-figure">
+            <span class="reading-number" id="current-count">{{ copy.reading_value }}</span>
+            <span class="reading-unit" id="current-unit">{{ copy.reading_unit }}</span>
+          </p>
+          <p class="reading-meta" id="current-meta">{{ copy.reading_meta }}</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="day-section" id="day" aria-labelledby="day-title">
+      <div class="section-head">
+        <h2 id="day-title">{{ copy.chart_heading }}</h2>
+        <p class="week-label">{{ copy.week_label }}</p>
+      </div>
+
+      <nav class="week" aria-label="{{ copy.week_nav_label }}">
+        {% if payload.week.can_prev %}
+        <a class="week-step" href="?date={{ payload.week.prev }}#day"><span aria-hidden="true">←</span><span class="visually-hidden">{{ copy.prev_week_label }}</span></a>
+        {% else %}
+        <span class="week-step is-disabled" aria-hidden="true">←</span>
+        {% endif %}
+        <ol class="weekdays">
+          {% for day in payload.week.days %}
+          <li>
+            {% if day.enabled %}
+            <a class="day{% if day.selected %} is-selected{% endif %}{% if day.is_today %} is-today{% endif %}" href="?date={{ day.date }}#day"{% if day.selected %} aria-current="date"{% endif %}>
+              <span class="day-name">{{ copy.weekdays_short[loop.index0] }}</span>
+              <span class="day-number">{{ day.day }}</span>
+              {% if day.is_today %}<span class="visually-hidden">{{ copy.today_label }}</span>{% endif %}
+            </a>
+            {% else %}
+            <span class="day is-disabled" aria-disabled="true">
+              <span class="day-name">{{ copy.weekdays_short[loop.index0] }}</span>
+              <span class="day-number">{{ day.day }}</span>
+            </span>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ol>
+        {% if payload.week.can_next %}
+        <a class="week-step" href="?date={{ payload.week.next }}#day"><span aria-hidden="true">→</span><span class="visually-hidden">{{ copy.next_week_label }}</span></a>
+        {% else %}
+        <span class="week-step is-disabled" aria-hidden="true">→</span>
+        {% endif %}
+      </nav>
+
+      <figure class="chart-figure" id="chart">
+        <div class="chart-plot">
+          <svg id="chart-svg" viewBox="0 0 1000 340" role="img" tabindex="0" preserveAspectRatio="xMidYMid meet" aria-label="{{ copy.chart_heading }}: {{ copy.pretty_date }}" aria-describedby="chart-desc chart-hint"></svg>
+          <div class="chart-tooltip" id="chart-tooltip" hidden></div>
+        </div>
+        <p id="chart-desc" class="visually-hidden">{{ copy.chart_desc }}</p>
+        <p id="chart-live" class="visually-hidden" aria-live="polite" aria-atomic="true"></p>
+        <figcaption class="chart-caption">
+          <ul class="legend">
+            <li><span class="legend-line legend-observed" aria-hidden="true"></span>{{ copy.legend_observed }}</li>
+            {% if payload.forecast %}
+            <li><span class="legend-line legend-forecast" aria-hidden="true"></span>{{ copy.legend_forecast }}</li>
+            <li><span class="legend-band" aria-hidden="true"></span>{{ copy.legend_band }}</li>
+            {% endif %}
+          </ul>
+          <p class="chart-hint" id="chart-hint">{{ copy.chart_hint }}</p>
+        </figcaption>
+        <noscript><p class="chart-noscript">{{ copy.no_js }}</p></noscript>
+      </figure>
+
+      {% if copy.best_visible %}
+      <p class="quiet-line"><strong>{{ copy.best_label }}</strong> <span id="best-text">{{ copy.best_text }}</span></p>
+      {% endif %}
+
+      <dl class="stats">
+        <div><dt>{{ copy.peak_label }}</dt><dd id="stat-peak">{{ copy.peak_value }}</dd></div>
+        <div><dt>{{ copy.average_label }}</dt><dd id="stat-average">{{ copy.average_value }}</dd></div>
+        <div><dt>{{ copy.last_week_label }}</dt><dd id="stat-last-week">{{ copy.last_week_value }}</dd></div>
+        <div><dt>{{ copy.quiet_label }}</dt><dd id="stat-quiet">{{ copy.quiet_value }}</dd></div>
+      </dl>
+      {% if copy.stats_note or copy.forecast_note %}
+      <p class="stats-note" id="stats-note">
+        <span id="stats-note-text">{{ copy.stats_note }}</span>
+        <span id="forecast-meta">{{ copy.forecast_note }}</span>
+      </p>
+      {% else %}
+      <p class="stats-note" id="stats-note" hidden>
+        <span id="stats-note-text"></span>
+        <span id="forecast-meta"></span>
+      </p>
+      {% endif %}
+    </section>
+
+    <section class="section" id="about" aria-labelledby="about-title">
+      <div class="section-grid">
+        <h2 id="about-title">{{ copy.about_title }}</h2>
+        <dl class="facts section-body">
+          <div><dt>{{ copy.source_heading }}</dt><dd>{{ copy.data_text }}</dd></div>
+          <div><dt>{{ copy.forecast_heading }}</dt><dd>{{ copy.method }}</dd></div>
+          <div><dt>{{ copy.hours_heading }}</dt><dd>{{ copy.opening_text }}</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="section" id="data" aria-labelledby="data-title">
+      <div class="section-grid">
+        <div>
+          <h2 id="data-title">{{ copy.data_title }}</h2>
+          <p class="section-intro">{{ copy.data_intro }}</p>
+        </div>
+        <details class="data-table section-body">
+          <summary><span>{{ copy.table_summary }}</span><span class="summary-mark" aria-hidden="true"></span></summary>
+          <div class="table-scroll">
+            <table>
+              <caption>{{ copy.table_caption }}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{{ 'Uhrzeit' if lang == 'de' else 'Time' }}</th>
+                  <th scope="col">{{ 'Gemessen' if lang == 'de' else 'Observed' }}</th>
+                  <th scope="col">{{ 'Prognose' if lang == 'de' else 'Forecast' }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in table_rows %}
+                <tr{% if row.is_future %} class="is-future"{% endif %}>
+                  <th scope="row">{{ row.time }}</th>
+                  <td>{{ row.actual | round | int if row.actual is not none else '—' }}</td>
+                  <td>{{ row.forecast | round | int if row.forecast is not none else '—' }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section class="section" id="questions" aria-labelledby="faq-title">
+      <div class="section-grid">
+        <h2 id="faq-title">{{ copy.faq_title }}</h2>
+        <div class="faq-list section-body">
+          {% for item in faq %}
+          <div class="faq-item">
+            <h3>{{ item.q }}</h3>
+            <p>{{ item.a }}</p>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-note">
+      <p class="footer-brand">Gymstats {{ current_year }}</p>
+      <p>{{ copy.footer_note }}</p>
+    </div>
+    <nav class="footer-links" aria-label="{{ copy.footer_links_label }}">
+      <a href="{{ source_url }}" rel="noopener noreferrer">{{ copy.source_label }}</a>
+      <a href="{{ gym_url }}" rel="noopener noreferrer">{{ copy.gym_label }}</a>
+      <a href="https://github.com/the-codeboy/gymstats" rel="noopener noreferrer">{{ copy.github_label }}</a>
+    </nav>
+  </footer>
+
+  <script id="initial-data" type="application/json">{{ initial_json | safe }}</script>
+</body>
+</html>

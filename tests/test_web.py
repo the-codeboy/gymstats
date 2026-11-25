@@ -1,0 +1,306 @@
+from __future__ import annotations
+
+import gzip
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from gymstats import db
+from gymstats.config import Settings
+from gymstats.web.app import create_app
+
+
+def make_settings(tmp_path: Path, **overrides) -> Settings:
+    values = dict(
+        home=tmp_path,
+        db_path=tmp_path / "test.db",
+        var_dir=tmp_path / "var",
+        scheduler_enabled=False,
+        weather_enabled=False,
+        forecast_days_ahead=6,
+        max_capacity=200,
+        forecast_cold_wait_seconds=0.5,
+    )
+    values.update(overrides)
+    settings = Settings(**values)
+    settings.ensure_dirs()
+    db.init_db(settings.db_path)
+    return settings
+
+
+def seed_database(
+    settings: Settings, *, days: int = 35, through: int = 0, recent_reading: bool = True
+) -> datetime:
+    now = datetime.now(settings.tz)
+    today = now.date()
+    rows: list[tuple[datetime, int]] = []
+    for offset in range(days, -1, -1):
+        day = today - timedelta(days=offset)
+        if (today - day).days < through:
+            continue
+        for hour in range(6, 22):
+            for minute in (0, 30):
+                moment = datetime(day.year, day.month, day.day, hour, minute)
+                if day == today and moment > now.replace(tzinfo=None):
+                    continue
+                value = 18 + (hour - 6) * 5 + day.weekday() * 2
+                rows.append((moment, value))
+    if recent_reading:
+        # Make the synthetic "latest" reading deterministic even when the
+        # clock is at a seeded half-hour slot (e.g. 11:00).
+        recent = now.replace(tzinfo=None).replace(second=0, microsecond=0)
+        bin_start = recent.replace(minute=recent.minute - (recent.minute % 5))
+        rows = [row for row in rows if row[0] < bin_start]
+        rows.append((recent, 77))
+    db.insert_observations(settings.db_path, rows)
+    return now
+
+
+@pytest.fixture(scope="module")
+def web(tmp_path_factory):
+    tmp_path = tmp_path_factory.mktemp("web")
+    settings = make_settings(tmp_path)
+    now = seed_database(settings)
+    app = create_app(settings, start_scheduler=False)
+    client = app.test_client()
+    yield settings, app, client, now
+    app.extensions["gymstats"]["cache"].wait_idle(10.0)
+
+
+def test_api_today_payload_contract(web) -> None:
+    settings, _, client, now = web
+    response = client.get("/api/day")
+    assert response.status_code == 200
+    payload = response.get_json()
+    for key in (
+        "date",
+        "weekday",
+        "weekday_short",
+        "is_today",
+        "is_future",
+        "window",
+        "now",
+        "actual",
+        "forecast",
+        "forecast_meta",
+        "current",
+        "stats",
+        "last_week",
+        "best_time",
+        "week",
+        "range",
+        "updated_at",
+        "latest_value",
+        "source",
+    ):
+        assert key in payload
+    assert payload["date"] == now.date().isoformat()
+    assert payload["is_today"] is True
+    assert payload["is_future"] is False
+    assert payload["current"] is not None
+    assert payload["current"]["people"] == 77.0
+    assert payload["current"]["verdict"] in {"closed", "quieter", "typical", "busier"}
+    assert payload["stats"]["observed"] > 0
+    assert payload["last_week"] is not None
+    assert payload["last_week"]["observed"] > 0
+    start = datetime.fromtimestamp(payload["window"]["start"] / 1000, settings.tz)
+    end = datetime.fromtimestamp(payload["window"]["end"] / 1000, settings.tz)
+    assert start.hour == 6 and start.minute == 0
+    assert end.date() == start.date() + timedelta(days=1)
+    assert end.hour == 0 and end.minute == 0
+    assert abs(payload["now"] / 1000 - datetime.now(settings.tz).timestamp()) < 10
+    assert payload["week"]["days"][0]["selected"] in {False, True}
+    assert len(payload["week"]["days"]) == 7
+    assert payload["week"]["start"] <= payload["date"] <= payload["week"]["end"]
+    assert payload["range"]["forecast_through"] == (now.date() + timedelta(days=6)).isoformat()
+
+
+def test_past_day_payload(web) -> None:
+    settings, _, client, now = web
+    past = (now.date() - timedelta(days=20)).isoformat()
+    response = client.get(f"/api/day?date={past}")
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["is_today"] is False
+    assert payload["is_future"] is False
+    assert payload["current"] is None
+    assert payload["forecast"] == []
+    assert payload["last_week"] is not None
+    assert payload["last_week"]["observed"] > 0
+    assert payload["stats"]["observed"] > 0
+    assert payload["week"]["days"][0]["enabled"] is True
+
+
+def test_future_day_payload_and_week_navigation(web) -> None:
+    _, _, client, now = web
+    future_date = now.date() + timedelta(days=2)
+    response = client.get(f"/api/day?date={future_date.isoformat()}")
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["is_future"] is True
+    assert payload["is_today"] is False
+    assert payload["current"] is None
+    selected = [day for day in payload["week"]["days"] if day["selected"]]
+    assert len(selected) == 1
+    assert selected[0]["date"] == future_date.isoformat()
+    assert selected[0]["enabled"] is True
+    assert selected[0]["has_data"] is False
+    assert payload["forecast_meta"] is None or payload["forecast_meta"]["kind"] == "baseline"
+    assert payload["stats"]["observed"] == 0
+
+
+def test_future_days_enabled_through_forecast_horizon(web) -> None:
+    _, app, client, now = web
+    extensions = app.extensions["gymstats"]
+    settings = extensions["settings"]
+    horizon_date = now.date() + timedelta(days=settings.forecast_days_ahead)
+    payload = client.get(f"/api/day?date={horizon_date.isoformat()}").get_json()
+    week = payload["week"]
+    assert any(day["date"] == horizon_date.isoformat() and day["enabled"] for day in week["days"])
+    beyond = now.date() + timedelta(days=settings.forecast_days_ahead + 1)
+    assert client.get(f"/api/day?date={beyond.isoformat()}").status_code == 404
+
+
+def test_stale_database_still_offers_forecast_horizon(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    seed_database(
+        settings, days=10, through=2, recent_reading=False
+    )  # newest observation is two days old
+    app = create_app(settings, start_scheduler=False)
+    client = app.test_client()
+    try:
+        target = datetime.now(settings.tz).date() + timedelta(days=2)
+        response = client.get(f"/api/day?date={target.isoformat()}")
+        assert response.status_code == 200
+        payload = response.get_json()
+        assert payload["range"]["forecast_through"] == (
+            datetime.now(settings.tz).date() + timedelta(days=6)
+        ).isoformat()
+        assert any(
+            day["date"] == target.isoformat() and day["enabled"]
+            for day in payload["week"]["days"]
+        )
+    finally:
+        app.extensions["gymstats"]["cache"].wait_idle(10.0)
+
+
+def test_api_etag_returns_304(web) -> None:
+    _, _, client, _ = web
+    first = client.get("/api/day")
+    assert first.status_code == 200
+    etag = first.headers["ETag"]
+    assert etag
+    assert first.headers["Cache-Control"].startswith("public, max-age=30")
+    second = client.get("/api/day")
+    assert second.headers["ETag"] == etag
+    third = client.get("/api/day", headers={"If-None-Match": etag})
+    assert third.status_code == 304
+    assert third.data == b""
+    assert third.headers["Cache-Control"].startswith("public, max-age=30")
+
+
+def test_api_etag_works_with_compressed_variant(web) -> None:
+    _, _, client, _ = web
+    first = client.get("/api/day", headers={"Accept-Encoding": "gzip"})
+    assert first.status_code == 200
+    etag = first.headers["ETag"]
+    assert ":gzip" in etag
+    second = client.get(
+        "/api/day", headers={"Accept-Encoding": "gzip", "If-None-Match": etag}
+    )
+    assert second.status_code == 304
+
+
+def test_html_etag_and_cache_control(web) -> None:
+    _, _, client, _ = web
+    first = client.get("/")
+    assert first.status_code == 200
+    etag = first.headers["ETag"]
+    assert first.headers["Content-Language"] == "en"
+    assert first.headers["Cache-Control"].startswith("public, max-age=30")
+    second = client.get("/", headers={"If-None-Match": etag})
+    assert second.status_code == 304
+
+    past = (datetime.now().date() - timedelta(days=5)).isoformat()
+    past_response = client.get(f"/?date={past}")
+    assert past_response.status_code == 200
+    assert "max-age=3600" in past_response.headers["Cache-Control"]
+
+
+def test_gzip_and_security_headers(web) -> None:
+    _, _, client, _ = web
+    response = client.get("/", headers={"Accept-Encoding": "gzip"})
+    assert response.status_code == 200
+    assert response.headers.get("Content-Encoding") == "gzip"
+    assert len(response.data) < 25_000
+    assert b"<!doctype html>" in gzip.decompress(response.data).lower()
+    assert "Accept-Encoding" in response.headers["Vary"]
+
+    for header in (
+        "X-Content-Type-Options",
+        "X-Frame-Options",
+        "Referrer-Policy",
+        "Permissions-Policy",
+        "Content-Security-Policy",
+        "Cross-Origin-Opener-Policy",
+        "Cross-Origin-Resource-Policy",
+    ):
+        assert header in response.headers
+
+    api = client.get("/api/day", headers={"Accept-Encoding": "gzip"})
+    assert api.headers.get("Content-Encoding") == "gzip"
+    assert api.headers["Content-Type"].startswith("application/json")
+
+
+def test_static_assets_are_immutable(web) -> None:
+    _, _, client, _ = web
+    response = client.get("/static/style.css")
+    assert response.status_code == 200
+    assert "immutable" in response.headers["Cache-Control"]
+    assert "max-age=31536000" in response.headers["Cache-Control"]
+
+
+def test_health_endpoint(web) -> None:
+    _, _, client, _ = web
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["status"] == "ok"
+    assert payload["scheduler"] == "off"
+    assert payload["model_version"] == "baseline"
+    assert payload["database"]["max_rowid"] > 0
+    assert "forecast_cache" in payload
+    assert response.headers["Cache-Control"] == "no-store"
+
+
+def test_errors(web) -> None:
+    _, _, client, _ = web
+    bad = client.get("/api/day?date=not-a-date")
+    assert bad.status_code == 400
+    assert "error" in bad.get_json()
+
+    missing = client.get("/api/day?date=1990-01-01")
+    assert missing.status_code == 404
+    assert "error" in missing.get_json()
+
+    html_bad = client.get("/?date=not-a-date")
+    assert html_bad.status_code == 400
+    assert html_bad.headers["Cache-Control"] == "no-store"
+
+    html_missing = client.get("/nope")
+    assert html_missing.status_code == 404
+    assert html_missing.headers["Cache-Control"] == "no-store"
+    assert html_missing.headers["X-Frame-Options"] == "DENY"
+
+
+def test_sitemap_robots_manifest(web) -> None:
+    _, _, client, _ = web
+    sitemap = client.get("/sitemap.xml")
+    assert sitemap.status_code == 200
+    assert sitemap.mimetype == "application/xml"
+    assert b"<urlset" in sitemap.data
+    assert client.get("/robots.txt").status_code == 200
+    manifest = client.get("/manifest.webmanifest")
+    assert manifest.status_code == 200
+    assert manifest.get_json()["name"].startswith("Gymstats")

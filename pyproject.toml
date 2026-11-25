@@ -1,0 +1,68 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "gymstats"
+version = "0.2.0"
+description = "Live occupancy and forecasts for the RWTH GYM in Aachen"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [{ name = "the-codeboy", email = "71213855+the-codeboy@users.noreply.github.com" }]
+dependencies = [
+  "flask>=3.1",
+  "flask-compress>=1.17",
+  "holidays>=0.70",
+  "joblib>=1.4",
+  "numpy>=2.0",
+  "pandas>=2.2,<3",
+  "pillow>=11.0",
+  "pytesseract>=0.3.13",
+  "python-dateutil>=2.9",
+  "requests>=2.32",
+  "scikit-learn>=1.6",
+  "threadpoolctl>=3.5",
+  "tzdata>=2025.2",
+  "waitress>=3.0",
+]
+
+[project.optional-dependencies]
+gpu = ["torch>=2.7"]
+cpu-torch = ["torch>=2.7"]
+
+[project.scripts]
+gymstats = "gymstats.cli:main"
+gymstats-web = "gymstats.web.app:main"
+gymstats-scraper = "gymstats.scraper:main"
+gymstats-retrain = "gymstats.forecast.retrain:main"
+
+[dependency-groups]
+dev = [
+  "playwright>=1.50",
+  "pytest>=8.3",
+  "pytest-cov>=6.0",
+  "pytest-timeout>=2.3",
+  "ruff>=0.9",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/gymstats"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+extend-exclude = ["legacy"]
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+timeout = 120
+markers = ["slow: slower integration tests", "e2e: Playwright browser tests"]
+
+[tool.uv]
+default-groups = ["dev"]

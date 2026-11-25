@@ -1,3 +1,25 @@
 venv
+.venv
 *.db
-.vscode
+*.db-*
+*.db.old
+*.pth
+*.pickle
+models/
+var/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+.playwright/
+test-results/
+playwright-report/
+.agents/.cache/
+.DS_Store
+
+# local agent skills; not part of the app
+.agents/
+skills-lock.json
