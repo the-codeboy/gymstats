@@ -44,7 +44,8 @@ sudo apt-get install tesseract-ocr
 
 ```bash
 uv sync
-cp .env.example .env          # optional; all settings also work as env vars
+# The defaults work from the repository root; see .env.example for deployment
+# overrides. The app reads environment variables, not a .env file.
 
 # One reading (creates the DB/indexes on first run)
 uv run gymstats scrape --once
