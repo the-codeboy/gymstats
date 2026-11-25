@@ -138,7 +138,7 @@ class DayService:
                     "kind": cached.get("kind", "baseline"),
                     "origin": cached.get("origin"),
                 }
-        best_time = self._best_time(forecast, now, is_today)
+        best_time = self._best_time(forecast, now, is_today, day)
         week = self._week(day, now, first_day, last_day, horizon)
 
         latest, latest_value = db.latest_observation(self.settings.db_path)
@@ -180,7 +180,7 @@ class DayService:
 
     @staticmethod
     def _best_time(
-        forecast: list[list[float]] | None, now: datetime, is_today: bool
+        forecast: list[list[float]] | None, now: datetime, is_today: bool, day: date
     ) -> dict[str, Any] | None:
         if not forecast:
             return None
@@ -188,19 +188,26 @@ class DayService:
         if is_today:
             cutoff = now.replace(tzinfo=None).timestamp() * 1000
             points = [point for point in forecast if point[0] > cutoff]
-        if not points:
-            return None
-        best = min(points, key=lambda point: point[2])
-        peak = max(points, key=lambda point: point[2])
+        open_hour, close_hour = rwth_calendar.opening_hours_for(day)
         tz = now.tzinfo
-        best_dt = datetime.fromtimestamp(best[0] / 1000, tz)
-        peak_dt = datetime.fromtimestamp(peak[0] / 1000, tz)
+        open_min = open_hour * 60
+        close_min = close_hour * 60
+        filtered = []
+        for point in points:
+            moment = datetime.fromtimestamp(point[0] / 1000, tz)
+            minute = moment.hour * 60 + moment.minute
+            if open_min <= minute < close_min:
+                filtered.append((point, moment))
+        if not filtered:
+            return None
+        best, best_dt = min(filtered, key=lambda item: item[0][2])
+        peak, peak_dt = max(filtered, key=lambda item: item[0][2])
         return {
             "quiet_at": best_dt.strftime("%H:%M"),
             "quiet_value": round(best[2]),
             "peak_at": peak_dt.strftime("%H:%M"),
             "peak_value": round(peak[2]),
-            "window_end": datetime.fromtimestamp(points[-1][0] / 1000, tz).strftime("%H:%M"),
+            "window_end": filtered[-1][1].strftime("%H:%M"),
         }
 
     def _week(
