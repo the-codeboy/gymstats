@@ -14,6 +14,41 @@
   }
   if (!payload || !payload.date) return;
 
+  const dayCache = new Map();
+  const TODAY_CACHE_MS = 20_000;
+  const FUTURE_CACHE_MS = 60_000;
+
+  function todayString() {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: TIME_ZONE,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(new Date());
+    return ["year", "month", "day"]
+      .map((type) => parts.find((part) => part.type === type)?.value)
+      .join("-");
+  }
+
+  function cacheTtl(data) {
+    if (data.is_today) return TODAY_CACHE_MS;
+    if (data.is_future) return FUTURE_CACHE_MS;
+    return Number.POSITIVE_INFINITY;
+  }
+
+  function cacheDay(data) {
+    dayCache.set(data.date, { data, at: Date.now() });
+  }
+
+  function cachedDay(date) {
+    const entry = dayCache.get(date || todayString());
+    if (!entry) return null;
+    if (Date.now() - entry.at > cacheTtl(entry.data)) return null;
+    return entry.data;
+  }
+
+  cacheDay(payload);
+
   const svg = document.getElementById("chart-svg");
   const reading = document.querySelector(".reading");
   const tooltip = document.getElementById("chart-tooltip");
@@ -22,8 +57,8 @@
   const locale = lang === "de" ? "de-DE" : "en-GB";
   const strings = {
     en: {
-      peopleInGym: "people in the gym",
-      peopleAtForecastPeak: "people at the forecast peak",
+      peopleInGym: "people in the RWTH gym",
+      peopleAtForecastPeak: "people at the peak",
       peakHeadcount: "peak headcount",
       noReadings: "no readings",
       lastReading: "Last reading",
@@ -35,8 +70,8 @@
       noData: "There is no data for this day.",
     },
     de: {
-      peopleInGym: "Personen im Gym",
-      peopleAtForecastPeak: "Personen zur erwarteten Spitze",
+      peopleInGym: "Personen im RWTH Gym",
+      peopleAtForecastPeak: "Personen zur Spitze",
       peakHeadcount: "Personen zur Tagesspitze",
       noReadings: "keine Messwerte",
       lastReading: "Letzte Messung",
@@ -178,6 +213,9 @@
   }
 
   function updateStats(data) {
+    const block = document.getElementById("stats");
+    if (block) block.hidden = Boolean(data.is_today);
+    if (data.is_today) return;
     const stats = data.stats || {};
     const forecast = forecastSummary(data);
     const forecastOnly = Boolean(forecast) && (data.is_future || (data.is_today && !data.current));
@@ -187,8 +225,6 @@
     const lowAt = forecastOnly ? forecast.quiet_at : stats.quietest_at;
     setText("stat-peak-time", peakAt || "—");
     setText("stat-peak-count", peak == null ? "—" : `${valueLabel(peak)} ${lang === "de" ? "Personen" : "people"}`);
-    setText("stat-low-time", lowAt || "—");
-    setText("stat-low-count", low == null ? "—" : `${valueLabel(low)} ${lang === "de" ? "Personen" : "people"}`);
   }
 
   function updateBestWindows(data) {
@@ -203,10 +239,43 @@
       row.hidden = !window;
       if (window) {
         any = true;
+        row.dataset.start = String(window.start ?? "");
+        row.dataset.end = String(window.end ?? "");
         setText(`best-${key}-range`, `${window.from}–${window.to}`);
+      } else {
+        delete row.dataset.start;
+        delete row.dataset.end;
       }
     }
     block.hidden = !any;
+  }
+
+  function hideBestHighlight() {
+    if (chart && chart.highlight) chart.highlight.setAttribute("visibility", "hidden");
+  }
+
+  function highlightBestWindow(row) {
+    if (!chart || !chart.highlight) return;
+    const start = Number(row.dataset.start);
+    const end = Number(row.dataset.end);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+      hideBestHighlight();
+      return;
+    }
+    const left = chart.xForTime(start);
+    const right = chart.xForTime(end);
+    chart.highlight.setAttribute("x", Math.min(left, right));
+    chart.highlight.setAttribute("width", Math.max(1, Math.abs(right - left)));
+    chart.highlight.setAttribute("visibility", "visible");
+  }
+
+  function bindBestWindows() {
+    document.querySelectorAll(".best-slot").forEach((row) => {
+      row.addEventListener("pointerenter", () => highlightBestWindow(row));
+      row.addEventListener("pointerleave", hideBestHighlight);
+      row.addEventListener("focus", () => highlightBestWindow(row));
+      row.addEventListener("blur", hideBestHighlight);
+    });
   }
 
   let chart = null;
@@ -359,6 +428,16 @@
     defs.appendChild(clip);
     svg.appendChild(defs);
 
+    const bestHighlight = el("rect", {
+      class: "best-highlight",
+      x: x0,
+      y: y0,
+      width: 0,
+      height: y1 - y0,
+      visibility: "hidden",
+      "pointer-events": "none",
+    });
+
     const grid = el("g", { "aria-hidden": "true" });
     for (let value = 0; value <= yMax; value += 50) {
       const y = yForValue(value);
@@ -385,6 +464,7 @@
       grid.appendChild(label);
     }
     svg.appendChild(grid);
+    svg.appendChild(bestHighlight);
 
     if (!actualPoints.length && !forecastPoints.length) {
       const note = el("text", {
@@ -405,6 +485,7 @@
         range,
         xForTime,
         yForValue,
+        highlight: bestHighlight,
       };
       return;
     }
@@ -543,6 +624,7 @@
       hoverDot,
       tooltip,
       svg,
+      highlight: bestHighlight,
     };
 
     function indexFromClientX(clientX) {
@@ -577,12 +659,183 @@
   }
 
   function update(data) {
-    if (!data || data.date !== payload.date) return;
+    if (!data) return;
     payload = data;
     updateReading(data);
     updateStats(data);
     updateBestWindows(data);
     draw(data);
+  }
+
+  const WEEKDAY_LABELS = {
+    en: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    de: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
+  };
+
+  function weekdayIndex(dateString) {
+    const day = new Date(`${dateString}T12:00:00Z`).getUTCDay();
+    return (day + 6) % 7;
+  }
+
+  function longDate(dateString) {
+    return new Intl.DateTimeFormat(locale, {
+      timeZone: TIME_ZONE,
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    }).format(new Date(`${dateString}T12:00:00Z`));
+  }
+
+  function updateWeek(data) {
+    const old = document.querySelector(".week");
+    if (!old || !data.week) return;
+    const labels = WEEKDAY_LABELS[lang];
+    const nav = document.createElement("nav");
+    nav.className = "week";
+    nav.setAttribute("aria-label", old.getAttribute("aria-label") || "Week");
+
+    function step(date, enabled, direction) {
+      const node = document.createElement(enabled ? "a" : "span");
+      node.className = enabled ? "week-step" : "week-step is-disabled";
+      if (enabled) node.href = `?date=${date}`;
+      node.innerHTML = `<span aria-hidden="true">${direction}</span><span class="visually-hidden">${
+        direction === "←" ? (lang === "de" ? "Vorheriger Tag" : "Previous day") : (lang === "de" ? "Nächster Tag" : "Next day")
+      }</span>`;
+      return node;
+    }
+
+    nav.appendChild(step(data.week.prev, data.week.can_prev, "←"));
+    const list = document.createElement("ol");
+    list.className = "weekdays";
+    for (const day of data.week.days) {
+      const li = document.createElement("li");
+      const node = document.createElement(day.enabled ? "a" : "span");
+      node.className = "day" + (day.selected ? " is-selected" : "") + (day.is_today ? " is-today" : "") + (day.enabled ? "" : " is-disabled");
+      if (day.enabled) node.href = `?date=${day.date}`;
+      if (day.selected) node.setAttribute("aria-current", "date");
+      if (!day.enabled) node.setAttribute("aria-disabled", "true");
+      const name = document.createElement("span");
+      name.className = "day-name";
+      name.textContent = labels[weekdayIndex(day.date)];
+      const number = document.createElement("span");
+      number.className = "day-number";
+      number.textContent = String(day.day);
+      node.appendChild(name);
+      node.appendChild(number);
+      if (day.is_today) {
+        const today = document.createElement("span");
+        today.className = "visually-hidden";
+        today.textContent = lang === "de" ? "heute" : "today";
+        node.appendChild(today);
+      }
+      li.appendChild(node);
+      list.appendChild(li);
+    }
+    nav.appendChild(list);
+    nav.appendChild(step(data.week.next, data.week.can_next, "→"));
+    old.replaceWith(nav);
+  }
+
+  function bestTimesText(data) {
+    const windows = data.best_windows || {};
+    const labels = {
+      en: { morning: "Morning", noon: "Noon", evening: "Evening" },
+      de: { morning: "Vormittag", noon: "Mittag", evening: "Abend" },
+    }[lang];
+    const bits = [];
+    for (const key of ["morning", "noon", "evening"]) {
+      if (windows[key]) bits.push(`${labels[key]} ${windows[key].from}–${windows[key].to}`);
+    }
+    if (!bits.length) return lang === "de" ? "Keine Prognose verfügbar." : "No forecast available.";
+    return `${lang === "de" ? "Beste Zeiten" : "Best times"}: ${bits.join("; ")}.`;
+  }
+
+  function updateFaq(data) {
+    const items = document.querySelectorAll(".faq-item");
+    if (items.length < 2) return;
+    const date = longDate(data.date);
+    let question;
+    let answer;
+    if (data.is_today) {
+      question = lang === "de" ? "Wie voll ist das RWTH GYM gerade?" : "How busy is the RWTH GYM right now?";
+      if (data.current) {
+        answer = lang === "de"
+          ? `Die letzte Messung um ${data.current.at} zeigt ${valueLabel(data.current.people)} Personen. Unsere Zahlen werden einmal pro Minute aktualisiert.`
+          : `The latest reading at ${data.current.at} shows ${valueLabel(data.current.people)} people. Our numbers are updated once per minute.`;
+      } else {
+        answer = lang === "de" ? "Für heute liegt noch keine Messung vor." : "There is no reading for today yet.";
+      }
+    } else if (data.is_future) {
+      question = lang === "de"
+        ? `Wie voll wird das RWTH GYM am ${date}?`
+        : `How busy will the RWTH GYM be on ${date}?`;
+      const forecast = (data.forecast || []).map((point) => Number(point[2])).filter(Number.isFinite);
+      const peak = forecast.length ? Math.round(Math.max(...forecast)) : null;
+      answer = peak == null
+        ? (lang === "de" ? "Für diesen Tag liegt noch keine Prognose vor." : "There is no forecast for this day yet.")
+        : (lang === "de"
+          ? `Die Prognose erwartet bis zu etwa ${peak} Personen.`
+          : `The forecast expects up to about ${peak} people.`);
+    } else {
+      question = lang === "de"
+        ? `Wie voll war das RWTH GYM am ${date}?`
+        : `How busy was the RWTH GYM on ${date}?`;
+      answer = data.stats && data.stats.peak != null
+        ? (lang === "de"
+          ? `Die Tagesspitze lag bei ${valueLabel(data.stats.peak)} Personen gegen ${data.stats.peak_at}.`
+          : `The day peaked at ${valueLabel(data.stats.peak)} people around ${data.stats.peak_at}.`)
+        : (lang === "de" ? "Für diesen Tag liegen keine Messwerte vor." : "There are no readings for this day.");
+    }
+    items[0].querySelector("h3").textContent = question;
+    items[0].querySelector("p").textContent = answer;
+
+    const bestQuestion = data.is_today
+      ? (lang === "de" ? "Wann ist die beste Zeit für einen Besuch im RWTH GYM?" : "When is the best time to visit the RWTH GYM?")
+      : data.is_future
+        ? (lang === "de" ? `Wann ist die beste Zeit für einen Besuch im RWTH GYM am ${date}?` : `When is the best time to visit the RWTH GYM on ${date}?`)
+        : (lang === "de" ? `Wann war die beste Zeit für einen Besuch im RWTH GYM am ${date}?` : `When was the best time to visit the RWTH GYM on ${date}?`);
+    items[1].querySelector("h3").textContent = bestQuestion;
+    items[1].querySelector("p").textContent = bestTimesText(data);
+  }
+
+  function applyDay(data, push = true) {
+    const url = new URL(location.href);
+    if (data.is_today) url.searchParams.delete("date");
+    else url.searchParams.set("date", data.date);
+    url.hash = "";
+    if (push) history.pushState({ date: data.date }, "", url);
+    update(data);
+    updateWeek(data);
+    updateFaq(data);
+  }
+
+  async function navigateTo(date, push = true) {
+    const cached = cachedDay(date);
+    if (cached) {
+      applyDay(cached, push);
+      if (cached.is_today) {
+        // Let the background request below refresh today's live reading.
+      } else {
+        return;
+      }
+    }
+    const query = date ? `?date=${encodeURIComponent(date)}` : "";
+    try {
+      const response = await fetch(`/api/day${query}`, {
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) throw new Error("day request failed");
+      const data = await response.json();
+      cacheDay(data);
+      applyDay(data, push);
+    } catch {
+      if (cached) return;
+      const url = new URL(location.href);
+      if (date) url.searchParams.set("date", date);
+      else url.searchParams.delete("date");
+      location.href = url.toString();
+    }
   }
 
   async function refresh() {
@@ -594,13 +847,17 @@
       });
       if (!response.ok) return;
       const data = await response.json();
-      if (data && data.date === payload.date) update(data);
+      if (data && data.date === payload.date) {
+        cacheDay(data);
+        update(data);
+      }
     } catch {
       // Keep the last server-rendered state when the refresh fails.
     }
   }
 
   draw(payload);
+  bindBestWindows();
 
   if (svg) {
     svg.addEventListener("focus", focusPoint);
@@ -659,4 +916,18 @@
     });
     document.addEventListener("gymstats:refresh", refresh);
   }
+
+  document.addEventListener("click", (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest("a.day, a.week-step, a.today-jump");
+    if (!link) return;
+    const url = new URL(link.href, location.href);
+    event.preventDefault();
+    navigateTo(url.searchParams.get("date"));
+  });
+
+  window.addEventListener("popstate", () => {
+    const date = new URL(location.href).searchParams.get("date");
+    navigateTo(date, false);
+  });
 })();

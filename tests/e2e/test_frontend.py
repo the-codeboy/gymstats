@@ -209,18 +209,16 @@ def test_frontend_pages_and_interactions(live_server: str, browser: Browser) -> 
     assert after_theme in {"light", "dark"}
     theme.click()
     _shot(page, "desktop-today-full.png", full_page=True)
-    _check_page(page, f"{live_server}/de/", "desktop-de.png")
+    _check_page(page, f"{live_server}/en/", "desktop-en.png")
     _check_page(page, f"{live_server}/?date={past}", "desktop-past.png")
     _check_page(page, f"{live_server}/?date={future}", "desktop-future.png")
 
     # Week navigation.
     page.goto(f"{live_server}/", wait_until="networkidle")
     page.locator(".week-step").first.click()
-    page.wait_for_load_state("networkidle")
-    assert "date=" in page.url
+    page.wait_for_url("**?date=*")
     page.locator(".week-step").last.click()
-    page.wait_for_load_state("networkidle")
-    assert "date=" in page.url
+    page.wait_for_url(f"{live_server}/")
 
     # Skip link is reachable and visible on focus.
     page.goto(f"{live_server}/", wait_until="networkidle")
@@ -257,7 +255,7 @@ def test_frontend_pages_and_interactions(live_server: str, browser: Browser) -> 
     mobile_page = mobile.new_page()
     collect(mobile_page)
     _check_page(mobile_page, f"{live_server}/", "mobile-today.png", mobile=True)
-    _check_page(mobile_page, f"{live_server}/de/", "mobile-de.png", mobile=True)
+    _check_page(mobile_page, f"{live_server}/en/", "mobile-en.png", mobile=True)
     mobile.close()
 
     narrow = browser.new_context(viewport={"width": 360, "height": 800}, is_mobile=True, has_touch=True)

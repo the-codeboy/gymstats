@@ -212,7 +212,7 @@ def test_html_etag_and_cache_control(web) -> None:
     first = client.get("/")
     assert first.status_code == 200
     etag = first.headers["ETag"]
-    assert first.headers["Content-Language"] == "en"
+    assert first.headers["Content-Language"] == "de"
     assert first.headers["Cache-Control"].startswith("public, max-age=30")
     second = client.get("/", headers={"If-None-Match": etag})
     assert second.status_code == 304

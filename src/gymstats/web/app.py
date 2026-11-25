@@ -9,9 +9,20 @@ import math
 import os
 import threading
 from datetime import date, datetime
+from pathlib import Path
 from typing import Any
 
-from flask import Flask, Response, abort, make_response, redirect, render_template, request, url_for
+from flask import (
+    Flask,
+    Response,
+    abort,
+    make_response,
+    redirect,
+    render_template,
+    request,
+    send_from_directory,
+    url_for,
+)
 from flask_compress import Compress
 
 from .. import db
@@ -22,7 +33,7 @@ from .cache import ForecastCache, ForecastScheduler
 from .day import DayService
 
 log = logging.getLogger(__name__)
-ASSET_VERSION = os.getenv("GYMSTATS_ASSET_VERSION", "20261125g")
+ASSET_VERSION = os.getenv("GYMSTATS_ASSET_VERSION", "20261125p")
 
 
 def _json_safe(value: Any) -> Any:
@@ -167,8 +178,8 @@ def create_app(
         copy = seo.copy_for(lang, payload)
         faq = seo.faq_for(lang, payload)
         structured = seo.json_ld(lang, payload, settings.site_url)
-        canonical = f"{settings.site_url}/de/" if lang == "de" else f"{settings.site_url}/"
-        alternate = f"{settings.site_url}/" if lang == "de" else f"{settings.site_url}/de/"
+        canonical = f"{settings.site_url}/" if lang == "de" else f"{settings.site_url}/en/"
+        alternate = f"{settings.site_url}/en/" if lang == "de" else f"{settings.site_url}/"
         initial_json = _dumps(payload)
         html = render_template(
             "index.html",
@@ -196,14 +207,14 @@ def create_app(
 
     @app.get("/")
     def home():
-        return render_day("en")
-
-    @app.get("/de/")
-    def home_de():
         return render_day("de")
 
     @app.get("/en/")
     def home_en():
+        return render_day("en")
+
+    @app.get("/de/")
+    def home_de():
         return redirect(url_for("home"), code=301)
 
     @app.get("/api/day")
@@ -222,6 +233,12 @@ def create_app(
         response.set_etag(etag)
         response.headers["Cache-Control"] = cache_control
         return response
+
+    @app.get("/daybutton/suggestion-<int:number>")
+    def daybutton_suggestion(number: int):
+        if not 1 <= number <= 5:
+            abort(404)
+        return send_from_directory(Path(app.static_folder) / "daybutton", f"suggestion-{number}.html")
 
     @app.get("/api/health")
     def api_health():

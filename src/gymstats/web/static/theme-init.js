@@ -4,17 +4,6 @@
   const root = document.documentElement;
   const key = "gymstats-theme";
 
-  // Date/language navigation reloads the same document; browsers otherwise
-  // restore the previous scroll position. Always start a new view at the top.
-  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
-  const toTop = () => window.scrollTo(0, 0);
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", toTop);
-  } else {
-    toTop();
-  }
-  window.addEventListener("load", toTop, { once: true });
-  window.addEventListener("pageshow", toTop);
   let saved = null;
   try {
     saved = localStorage.getItem(key);

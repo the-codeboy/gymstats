@@ -9,8 +9,8 @@
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#ffffff" id="theme-color">
   <link rel="canonical" href="{{ canonical }}">
-  <link rel="alternate" hreflang="en" href="{{ site_url }}/">
-  <link rel="alternate" hreflang="de" href="{{ site_url }}/de/">
+  <link rel="alternate" hreflang="de" href="{{ site_url }}/">
+  <link rel="alternate" hreflang="en" href="{{ site_url }}/en/">
   <link rel="alternate" hreflang="x-default" href="{{ site_url }}/">
   <link rel="icon" href="/static/favicon.svg?v={{ asset_version }}" type="image/svg+xml">
   <link rel="icon" href="/static/favicon-32.png?v={{ asset_version }}" sizes="32x32" type="image/png">
@@ -47,8 +47,7 @@
   <a class="skip-link" href="#main">{{ copy.skip_link }}</a>
 
   <nav class="utility-bar" aria-label="{{ copy.site_nav }}">
-    <a class="today-jump" href="{{ '/de/' if lang == 'de' else '/' }}">{{ copy.today_jump }}</a>
-    <a href="{{ '/de/' if lang == 'en' else '/' }}{% if not payload.is_today %}?date={{ payload.date }}{% endif %}" hreflang="{{ copy.lang_switch_lang }}" lang="{{ copy.lang_switch_lang }}">{{ copy.lang_switch }}</a>
+    <a href="{{ '/en/' if lang == 'de' else '/' }}{% if not payload.is_today %}?date={{ payload.date }}{% endif %}" hreflang="{{ copy.lang_switch_lang }}" lang="{{ copy.lang_switch_lang }}">{{ copy.lang_switch }}</a>
     <button class="theme-switch" id="theme-toggle" type="button" aria-label="{{ copy.theme_toggle }}" data-dark-label="{{ copy.theme_dark }}" data-light-label="{{ copy.theme_light }}" data-toggle-label="{{ copy.theme_toggle }}">{{ copy.theme_dark }}</button>
   </nav>
 
@@ -63,6 +62,8 @@
           <span class="reading-unit" id="current-unit">{{ copy.reading_unit }}</span>
         </p>
       </div>
+
+      <div class="today-row"><a class="today-jump" href="{{ '/de/' if lang == 'de' else '/' }}">{{ copy.today_jump }}</a></div>
 
       <nav class="week" aria-label="{{ copy.week_nav_label }}">
         {% if payload.week.can_prev %}
@@ -117,13 +118,12 @@
         {% set windows = payload.best_windows or {} %}
         {% for key, label in [('morning', copy.best_morning), ('noon', copy.best_noon), ('evening', copy.best_evening)] %}
         {% set window = windows.get(key) %}
-        <p class="best-slot" id="best-{{ key }}"{% if not window %} hidden{% endif %}><strong>{{ label }}</strong><span id="best-{{ key }}-range">{{ window.get('from', '') if window else '' }}–{{ window.get('to', '') if window else '' }}</span></p>
+        <p class="best-slot" id="best-{{ key }}" tabindex="0" data-start="{{ window.get('start', '') if window else '' }}" data-end="{{ window.get('end', '') if window else '' }}"{% if not window %} hidden{% endif %}><strong>{{ label }}</strong><span id="best-{{ key }}-range">{{ window.get('from', '') if window else '' }}–{{ window.get('to', '') if window else '' }}</span></p>
         {% endfor %}
       </div>
 
-      <dl class="stats">
+      <dl class="stats" id="stats"{% if payload.is_today %} hidden{% endif %}>
         <div><dt>{{ copy.peak_label }}</dt><dd><span class="stat-time" id="stat-peak-time">{{ copy.peak_time }}</span><span class="stat-count" id="stat-peak-count">{{ copy.peak_count }}</span></dd></div>
-        <div><dt>{{ copy.low_label }}</dt><dd><span class="stat-time" id="stat-low-time">{{ copy.low_time }}</span><span class="stat-count" id="stat-low-count">{{ copy.low_count }}</span></dd></div>
       </dl>
     </section>
 
@@ -134,7 +134,7 @@
           {% for item in faq %}
           <div class="faq-item">
             <h3>{{ item.q }}</h3>
-            <p>{{ item.a }}</p>
+            <p>{{ item.a }}{% if item.link %} <a href="{{ item.link }}" rel="noopener noreferrer">{{ item.link_label }}</a>{% endif %}</p>
           </div>
           {% endfor %}
         </div>

@@ -132,7 +132,7 @@ def test_copy_today_is_specific_and_bilingual() -> None:
     assert "87" in de["description"]
     assert en["title"] != de["title"]
     assert en["reading_value"] == "87"
-    assert en["reading_unit"] == "people in the gym"
+    assert en["reading_unit"] == "people in the RWTH gym"
     assert en["reading_meta"].startswith("Last reading")
     assert de["reading_meta"].startswith("Letzte Messung")
     assert en["peak_label"] == "Peak today"
@@ -155,7 +155,7 @@ def test_past_copy_uses_past_labels_and_open_hours() -> None:
     assert en["low_value"] == "80 at 12:00"
     assert de["low_label"] == "Tief"
     assert de["low_value"] == "80 um 12:00"
-    assert en["best_visible"] is False
+    assert en["best_visible"] is True
 
 
 def test_weekend_quietest_ignores_before_opening() -> None:
@@ -187,7 +187,7 @@ def test_future_copy_uses_forecast_and_filters_preopening() -> None:
     assert copy["h1"] == "How busy will the RWTH GYM be?"
     assert "26 November 2026" in copy["title"]
     assert copy["reading_value"] == "100"
-    assert copy["peak_label"] == "Forecast peak"
+    assert copy["peak_label"] == "Peak"
     assert copy["low_label"] == "Forecast low"
     assert copy["low_value"] == "80 at 12:00"
     assert copy["best_visible"] is True
@@ -197,7 +197,7 @@ def test_today_without_a_reading_uses_forecast_labels() -> None:
     payload = make_payload("2026-11-25", today=True, current=None, now_hour=0)
     copy = seo.copy_for("en", payload)
     assert copy["reading_kind"] == "forecast"
-    assert copy["peak_label"] == "Forecast peak"
+    assert copy["peak_label"] == "Peak"
     assert copy["low_label"] == "Forecast low"
     assert copy["low_value"] == "80 at 12:00"
     assert copy["best_visible"] is True
@@ -228,7 +228,7 @@ def test_faq_matches_structured_data_exactly() -> None:
 
 def test_structured_data_has_website_application_and_canonical() -> None:
     payload = make_payload("2026-11-26", future=True)
-    for lang, suffix, language in (("en", "/", "en"), ("de", "/de/", "de")):
+    for lang, suffix, language in (("de", "/", "de"), ("en", "/en/", "en")):
         structured = seo.json_ld(lang, payload, "https://gymstats.example")
         types = [item["@type"] for item in structured]
         assert types == ["WebSite", "WebApplication", "FAQPage"]
@@ -252,7 +252,7 @@ def test_sitemap_is_valid_xml_with_language_alternates() -> None:
     urls = root.findall("sm:url", namespace)
     assert len(urls) == 2
     locations = [url.find("sm:loc", namespace).text for url in urls]
-    assert locations == ["https://gymstats.example/", "https://gymstats.example/de/"]
+    assert locations == ["https://gymstats.example/", "https://gymstats.example/en/"]
     alternates = urls[0].findall("sm:link", {"sm": "http://www.w3.org/1999/xhtml"})
     assert {item.get("hreflang") for item in alternates} == {"en", "de", "x-default"}
     assert urls[0].find("sm:lastmod", namespace).text == "2026-11-24"

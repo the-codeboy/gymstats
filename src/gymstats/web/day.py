@@ -127,7 +127,7 @@ class DayService:
                     "kind": cached.get("kind", "baseline"),
                     "origin": cached.get("origin"),
                 }
-        best_windows = self._best_windows(forecast, now, is_today, day)
+        best_windows = self._best_windows(series, forecast, now, is_today, day)
         week = self._week(day, now, first_day, last_day, horizon)
 
         latest, latest_value = db.latest_observation(self.settings.db_path)
@@ -166,11 +166,15 @@ class DayService:
         }
         return payload
 
-    @staticmethod
     def _best_windows(
-        forecast: list[list[float]] | None, now: datetime, is_today: bool, day: date
+        self,
+        series: pd.Series,
+        forecast: list[list[float]] | None,
+        now: datetime,
+        is_today: bool,
+        day: date,
     ) -> dict[str, dict[str, Any]]:
-        if not forecast:
+        if day in rwth_calendar.GYM_CLOSURES:
             return {}
         open_hour, close_hour = rwth_calendar.opening_hours_for(day)
         open_min = open_hour * 60
@@ -184,46 +188,95 @@ class DayService:
             "noon": (max(12 * 60, start_min), min(17 * 60, end_min)),
             "evening": (max(17 * 60, start_min), end_min),
         }
-        cutoff = now.replace(tzinfo=None).timestamp() * 1000
         tz = now.tzinfo
-        points = []
-        for point in forecast:
+        cutoff = now.replace(tzinfo=None).timestamp() * 1000
+        actual_points = []
+        for timestamp, value in series.dropna().items():
+            epoch = int(timestamp.replace(tzinfo=tz).timestamp() * 1000)
+            actual_points.append((epoch, float(value), timestamp.hour * 60 + timestamp.minute, timestamp))
+        forecast_points = []
+        for point in forecast or []:
             if is_today and point[0] <= cutoff:
                 continue
             moment = datetime.fromtimestamp(point[0] / 1000, tz)
-            minute = moment.hour * 60 + moment.minute
-            if open_min <= minute < close_min:
-                points.append((point[0], point[2], minute, moment))
+            forecast_points.append((point[0], point[2], moment.hour * 60 + moment.minute, moment))
+
+        profile_points = []
+        if is_today:
+            # When today's morning is already over and the live archive is
+            # sparse, use the same-weekday profile so the three-row layout and
+            # the "would have been best" hint stay useful.
+            try:
+                recent = self.forecast_service.series_store.get(now.replace(tzinfo=None))
+                profile = gym_data.seasonal_profile(recent.target, day)
+                for timestamp, value in profile["median"].dropna().items():
+                    epoch = int(timestamp.replace(tzinfo=tz).timestamp() * 1000)
+                    profile_points.append(
+                        (epoch, float(value), timestamp.hour * 60 + timestamp.minute, timestamp)
+                    )
+            except Exception:
+                profile_points = []
+
+        def pick(candidates: list[tuple], size: int) -> dict[str, Any] | None:
+            if len(candidates) < 3:
+                return None
+            if len(candidates) < size:
+                window = candidates
+            else:
+                window = candidates[:size]
+                best_score = sum(item[1] for item in window) / size
+                for index in range(1, len(candidates) - size + 1):
+                    trial = candidates[index : index + size]
+                    score = sum(item[1] for item in trial) / size
+                    if score < best_score:
+                        best_score = score
+                        window = trial
+            score = sum(item[1] for item in window) / len(window)
+            # Round out to quarter-hour boundaries so the suggested period is
+            # easy to act on and always covers at least the sampled hour.
+            start_epoch = (window[0][0] // 900_000) * 900_000
+            end_epoch = ((window[-1][0] + 899_999) // 900_000) * 900_000
+            close_dt = datetime(day.year, day.month, day.day, int(close_hour)).replace(tzinfo=tz)
+            end_epoch = min(end_epoch, int(close_dt.timestamp() * 1000))
+            if end_epoch - start_epoch < 3_600_000:
+                step = 3_600_000 - (end_epoch - start_epoch)
+                end_epoch = min(end_epoch + step, int(close_dt.timestamp() * 1000))
+            if end_epoch - start_epoch < 3_600_000:
+                return None
+            start_moment = datetime.fromtimestamp(start_epoch / 1000, tz)
+            end_moment = datetime.fromtimestamp(end_epoch / 1000, tz)
+            return {
+                "from": start_moment.strftime("%H:%M"),
+                "to": end_moment.strftime("%H:%M"),
+                "average": round(score),
+                "start": start_epoch,
+                "end": end_epoch,
+                "source": "observed" if window[0][0] <= cutoff or not forecast else "forecast",
+                "past": bool(not forecast or (is_today and window[-1][0] <= cutoff)),
+            }
+
         windows: dict[str, dict[str, Any]] = {}
         for key, (low, high) in periods.items():
             if high <= low:
                 continue
-            candidates = [item for item in points if low <= item[2] < high]
-            if len(candidates) < 3:
-                continue
-            # A one-hour window is short enough for the morning block and
-            # avoids recommending the first/last hour around opening.
-            size = 6
-            if len(candidates) < size:
-                window = candidates
-            else:
-                best_window = candidates[:size]
-                best_score = sum(item[1] for item in best_window) / size
-                for index in range(1, len(candidates) - size + 1):
-                    window = candidates[index : index + size]
-                    score = sum(item[1] for item in window) / size
-                    if score < best_score:
-                        best_score = score
-                        best_window = window
-                window = best_window
-            score = sum(item[1] for item in window) / len(window)
-            windows[key] = {
-                "from": window[0][3].strftime("%H:%M"),
-                "to": window[-1][3].strftime("%H:%M"),
-                "average": round(score),
-                "start": window[0][0],
-                "end": window[-1][0],
-            }
+            future = [item for item in forecast_points if low <= item[2] < high]
+            observed = [item for item in actual_points if low <= item[2] < high]
+            if is_today:
+                observed = [item for item in observed if item[0] <= cutoff]
+            chosen = pick(future, 6) or pick(observed, 12)
+            if chosen is None and is_today:
+                chosen = pick(
+                    [item for item in profile_points if low <= item[2] < high],
+                    6,
+                )
+                if chosen is not None:
+                    chosen["source"] = "typical"
+                    chosen["past"] = True
+            if chosen is not None:
+                # An observed window is historical even when today is selected.
+                if chosen["end"] <= cutoff or day < now.date():
+                    chosen["past"] = True
+                windows[key] = chosen
         return windows
 
     def _week(

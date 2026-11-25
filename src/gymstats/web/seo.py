@@ -2,7 +2,7 @@
 
 The template, the FAQ block and the JSON-LD all read from the same functions
 so visible copy and structured data cannot drift apart.  The page exists in
-English (``/``) and German (``/de/``); date-specific views keep the same
+German (``/``) and English (``/en/``); date-specific views keep the same
 canonical URL and only change the copy around the data.
 """
 
@@ -249,11 +249,11 @@ def _reading(
             meta = f"Letzte Messung {at}"
             if current.get("stale"):
                 meta += ", Messung eventuell veraltet"
-            return {"kind": "current", "value": str(round(count)), "unit": "Personen im Gym", "meta": meta}
+            return {"kind": "current", "value": str(round(count)), "unit": "Personen im RWTH Gym", "meta": meta}
         meta = f"Last reading {at}"
         if current.get("stale"):
             meta += ", reading may be out of date"
-        return {"kind": "current", "value": str(round(count)), "unit": "people in the gym", "meta": meta}
+        return {"kind": "current", "value": str(round(count)), "unit": "people in the RWTH gym", "meta": meta}
 
     peak = _rounded(best.get("peak_value"))
     peak_at = best.get("peak_at") or "—"
@@ -262,13 +262,13 @@ def _reading(
             return {
                 "kind": "forecast",
                 "value": str(peak),
-                "unit": "Personen zur erwarteten Spitze",
+                "unit": "Personen zur Spitze",
                 "meta": f"Gegen {peak_at}",
             }
         return {
             "kind": "forecast",
             "value": str(peak),
-            "unit": "people at the forecast peak",
+            "unit": "people at the peak",
             "meta": f"Around {peak_at}",
         }
 
@@ -319,7 +319,7 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         peak_at = forecast_summary["peak_at"]
         lowest = _rounded(forecast_summary["quiet_value"])
         lowest_at = forecast_summary["quiet_at"]
-        peak_label = "Prognose-Hoch" if lang == "de" else "Forecast peak"
+        peak_label = "Hoch" if lang == "de" else "Peak"
         low_label = "Prognose-Tief" if lang == "de" else "Forecast low"
     else:
         peak = observed_peak
@@ -342,9 +342,9 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         low_count = f"{lowest} Personen" if lang == "de" else f"{lowest} people"
 
     best_windows = payload.get("best_windows") or {}
-    best_visible = bool(best_windows) and (is_today or is_future)
+    best_visible = bool(best_windows)
     best_morning = "Vormittag" if lang == "de" else "Morning"
-    best_noon = "Mittag" if lang == "de" else "Midday"
+    best_noon = "Mittag" if lang == "de" else "Noon"
     best_evening = "Abend" if lang == "de" else "Evening"
 
     now_value = _num(payload.get("now"))
@@ -440,10 +440,7 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
             "Gymstats liest die öffentliche Auslastungsanzeige des Hochschulsports der RWTH Aachen "
             "und speichert Änderungen."
         )
-        opening_text = (
-            "Montag bis Freitag 07:00–23:00 Uhr, am Wochenende 10:00–22:00 Uhr. "
-            "Der Sensor meldet gelegentlich noch Werte nach Schluss."
-        )
+        opening_text = "Montag bis Freitag 07:00–23:00 Uhr, am Wochenende 10:00–22:00 Uhr."
         if meta.get("kind") == "model":
             method = (
                 "Die Prognose ist ein Quantil-Gradient-Boosting-Modell. Sie nutzt aktuelle Messwerte, "
@@ -469,10 +466,7 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
             "Gymstats reads the public occupancy display of the RWTH Aachen Hochschulsport and stores "
             "changes."
         )
-        opening_text = (
-            "Monday to Friday 07:00–23:00, weekends 10:00–22:00. "
-            "The sensor occasionally reports readings just after closing."
-        )
+        opening_text = "Monday to Friday 07:00–23:00, weekends 10:00–22:00."
         if meta.get("kind") == "model":
             method = (
                 "The forecast is a quantile gradient-boosting model. It uses recent readings, weekday "
@@ -496,12 +490,12 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         if lang == "de":
             faq_current = (
                 f"Die letzte Messung um {current.get('at', '—')} zeigt {round(current_count)} Personen. "
-                "Die Anzeige wird jede Minute abgerufen."
+                "Unsere Zahlen werden einmal pro Minute aktualisiert."
             )
         else:
             faq_current = (
                 f"The latest reading at {current.get('at', '—')} shows {round(current_count)} people. "
-                "The display is checked every minute."
+                "Our numbers are updated once per minute."
             )
     elif forecast_only and forecast_summary:
         if lang == "de":
@@ -534,9 +528,9 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
     if best_visible and window_bits:
         joined = "; ".join(window_bits)
         faq_quiet = (
-            f"Gute Zeiten: {joined}."
+            f"Beste Zeiten: {joined}."
             if lang == "de"
-            else f"Good times: {joined}."
+            else f"Best times: {joined}."
         )
     elif forecast_summary:
         if lang == "de":
@@ -555,22 +549,48 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
             else "Once enough data is available, the forecast highlights a quieter window."
         )
 
+    if is_future:
+        q_current = (
+            f"Wie voll wird das RWTH GYM am {short_date}?"
+            if lang == "de"
+            else f"How busy will the RWTH GYM be on {short_date}?"
+        )
+        q_best = (
+            f"Wann ist die beste Zeit für einen Besuch im RWTH GYM am {short_date}?"
+            if lang == "de"
+            else f"When is the best time to visit the RWTH GYM on {short_date}?"
+        )
+    elif is_today:
+        q_current = (
+            "Wie voll ist das RWTH GYM gerade?"
+            if lang == "de"
+            else "How busy is the RWTH GYM right now?"
+        )
+        q_best = (
+            "Wann ist die beste Zeit für einen Besuch im RWTH GYM?"
+            if lang == "de"
+            else "When is the best time to visit the RWTH GYM?"
+        )
+    else:
+        q_current = (
+            f"Wie voll war das RWTH GYM am {short_date}?"
+            if lang == "de"
+            else f"How busy was the RWTH GYM on {short_date}?"
+        )
+        q_best = (
+            f"Wann war die beste Zeit für einen Besuch im RWTH GYM am {short_date}?"
+            if lang == "de"
+            else f"When was the best time to visit the RWTH GYM on {short_date}?"
+        )
+
     faq = [
-        {
-            "q": "Wie voll ist das RWTH GYM gerade?"
-            if lang == "de"
-            else "How busy is the RWTH GYM right now?",
-            "a": faq_current,
-        },
-        {
-            "q": "Wann ist es im RWTH GYM am ruhigsten?"
-            if lang == "de"
-            else "When is the quietest time to visit the RWTH GYM?",
-            "a": faq_quiet,
-        },
+        {"q": q_current, "a": faq_current},
+        {"q": q_best, "a": faq_quiet},
         {
             "q": "Woher kommen die Daten?" if lang == "de" else "Where does Gymstats get its data?",
             "a": data_text,
+            "link": SOURCE_URL,
+            "link_label": "Hochschulsport-Auslastung" if lang == "de" else "Hochschulsport occupancy",
         },
         {
             "q": "Wie funktioniert die Prognose?" if lang == "de" else "How does the forecast work?",
@@ -630,7 +650,7 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "legend_forecast": "Prognose" if lang == "de" else "Forecast",
         "empty_chart": "Keine Messwerte für diesen Tag." if lang == "de" else "No readings for this day.",
         "no_js": no_js,
-        "faq_title": "Fragen" if lang == "de" else "Questions",
+        "faq_title": "FAQ",
         "faq": faq,
         "source_label": "Hochschulsport-Auslastung" if lang == "de" else "Hochschulsport occupancy",
         "gym_label": "RWTH GYM",
@@ -662,7 +682,7 @@ def faq_for(lang: str, payload: dict[str, Any]) -> list[dict[str, str]]:
 
 def json_ld(lang: str, payload: dict[str, Any], site_url: str) -> list[dict[str, Any]]:
     copy = copy_for(lang, payload)
-    canonical = f"{site_url}/de/" if lang == "de" else f"{site_url}/"
+    canonical = f"{site_url}/" if lang == "de" else f"{site_url}/en/"
     language = "de" if lang == "de" else "en"
     website_id = f"{site_url}/#website"
     application_id = f"{canonical}#application"
@@ -717,14 +737,14 @@ def sitemap(settings, lastmod: str) -> str:
     base = settings.site_url
     entries = [
         ("/", "1.0"),
-        ("/de/", "0.9"),
+        ("/en/", "0.9"),
     ]
     urls = []
     for path, priority in entries:
         url = f"{base}{path}"
         alternates = (
-            f'<xhtml:link rel="alternate" hreflang="en" href="{html.escape(base + "/", quote=True)}"/>'
-            f'<xhtml:link rel="alternate" hreflang="de" href="{html.escape(base + "/de/", quote=True)}"/>'
+            f'<xhtml:link rel="alternate" hreflang="de" href="{html.escape(base + "/", quote=True)}"/>'
+            f'<xhtml:link rel="alternate" hreflang="en" href="{html.escape(base + "/en/", quote=True)}"/>'
             f'<xhtml:link rel="alternate" hreflang="x-default" href="{html.escape(base + "/", quote=True)}"/>'
         )
         urls.append(
