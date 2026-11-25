@@ -81,6 +81,10 @@
     hourCycle: "h23",
   });
   const fmtNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
+  const fmtWeekday = new Intl.DateTimeFormat(locale, {
+    timeZone: TIME_ZONE,
+    weekday: "long",
+  });
   const fmtParts = new Intl.DateTimeFormat("en-GB", {
     timeZone: TIME_ZONE,
     hour: "2-digit",
@@ -187,6 +191,7 @@
     reading.className = `reading is-${view.kind}`;
     setText("current-count", view.value);
     setText("current-unit", view.unit);
+    setText("current-day", fmtWeekday.format(new Date(`${data.date}T12:00:00Z`)));
   }
 
   function updateBestWindows(data) {
@@ -695,6 +700,8 @@
     nav.appendChild(list);
     nav.appendChild(step(data.week.next, data.week.can_next, "→"));
     old.replaceWith(nav);
+    const todayLink = document.getElementById("week-today");
+    if (todayLink) todayLink.hidden = Boolean(data.week.has_today);
   }
 
   function bestTimesText(data) {
@@ -880,7 +887,7 @@
 
   document.addEventListener("click", (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const link = event.target.closest("a.day, a.week-step, a.today-inline");
+    const link = event.target.closest("a.day, a.week-step, a.today-jump");
     if (!link) return;
     const url = new URL(link.href, location.href);
     event.preventDefault();

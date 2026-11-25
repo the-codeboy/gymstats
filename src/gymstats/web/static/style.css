@@ -149,18 +149,19 @@ h3 {
   text-decoration: underline;
 }
 
-.today-inline {
-  padding: 3px 8px;
-  border: 1px solid var(--line);
+.week-today {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+
+.today-jump {
   color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1.3;
+  font-size: 0.78rem;
   text-decoration: none;
 }
 
-.today-inline:hover {
-  border-color: var(--ink);
+.today-jump:hover {
   color: var(--ink);
 }
 
@@ -224,6 +225,19 @@ main {
   color: var(--body);
   font-size: 0.95rem;
   line-height: 1.35;
+}
+
+.reading-day {
+  display: block;
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.35;
+}
+
+.reading-day::before {
+  content: "·";
+  margin-right: 8px;
+  color: var(--line-strong);
 }
 
 .reading.is-none .reading-number {

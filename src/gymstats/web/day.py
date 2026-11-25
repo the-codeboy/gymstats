@@ -304,6 +304,7 @@ class DayService:
             "start": monday.isoformat(),
             "end": (monday + timedelta(days=6)).isoformat(),
             "days": days,
+            "has_today": any(item["is_today"] for item in days),
             "prev": max(first_day, previous_day).isoformat(),
             "next": min(horizon, next_day).isoformat(),
             "can_prev": previous_day >= first_day,
