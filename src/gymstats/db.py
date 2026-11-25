@@ -111,18 +111,24 @@ def init_db(path: str | Path) -> None:
         conn.commit()
 
 
-def watermark(path: str | Path) -> dict[str, object]:
+def watermark(path: str | Path, *, include_count: bool = False) -> dict[str, object]:
     """A cheap version marker for caches.
 
-    MAX(rowid) changes on every insert, even when an older timestamp is
-    backfilled; that is exactly what cache invalidation needs.
+    ``MAX(rowid)`` changes on every insert, even when an older timestamp is
+    backfilled; that is exactly what cache invalidation needs.  Counting all
+    rows is deliberately opt-in because it scans the table and must not happen
+    on the request hot path.
     """
     with connect(path) as conn:
-        row = conn.execute("SELECT MAX(rowid) AS max_rowid, MAX(timestamp) AS max_ts, COUNT(*) AS n FROM gym").fetchone()
+        max_rowid = conn.execute("SELECT MAX(rowid) FROM gym").fetchone()[0]
+        max_ts_row = conn.execute(
+            "SELECT timestamp FROM gym ORDER BY timestamp DESC LIMIT 1"
+        ).fetchone()
+        count = conn.execute("SELECT COUNT(*) FROM gym").fetchone()[0] if include_count else None
     return {
-        "max_rowid": int(row["max_rowid"] or 0),
-        "max_timestamp": row["max_ts"],
-        "rows": int(row["n"] or 0),
+        "max_rowid": int(max_rowid or 0),
+        "max_timestamp": max_ts_row["timestamp"] if max_ts_row else None,
+        "rows": None if count is None else int(count),
     }
 
 
@@ -161,11 +167,14 @@ def fetch_all_observations(path: str | Path, start: datetime | None = None) -> l
 
 
 def observation_range(path: str | Path) -> tuple[datetime | None, datetime | None]:
+    # Ordered index lookups avoid SQLite's full index scan for a combined
+    # MIN/MAX aggregate.
     with connect(path) as conn:
-        row = conn.execute("SELECT MIN(timestamp) AS lo, MAX(timestamp) AS hi FROM gym").fetchone()
-    if not row or row["lo"] is None:
+        first = conn.execute("SELECT timestamp FROM gym ORDER BY timestamp ASC LIMIT 1").fetchone()
+        last = conn.execute("SELECT timestamp FROM gym ORDER BY timestamp DESC LIMIT 1").fetchone()
+    if first is None or last is None:
         return None, None
-    return parse_timestamp(row["lo"]), parse_timestamp(row["hi"])
+    return parse_timestamp(first["timestamp"]), parse_timestamp(last["timestamp"])
 
 
 def last_observation_before(path: str | Path, moment: datetime) -> tuple[datetime | None, int | None]:
