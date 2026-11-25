@@ -69,8 +69,6 @@ NAV = {
         "week": "Week",
         "previous_day": "Previous day",
         "next_day": "Next day",
-        "switch": "Deutsch",
-        "switch_lang": "de",
         "skip": "Skip to content",
     },
     "de": {
@@ -78,8 +76,6 @@ NAV = {
         "week": "Woche",
         "previous_day": "Vorheriger Tag",
         "next_day": "Nächster Tag",
-        "switch": "English",
-        "switch_lang": "en",
         "skip": "Zum Inhalt springen",
     },
 }
@@ -598,11 +594,9 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "week_nav_label": nav["week"],
         "prev_week_label": nav["previous_day"],
         "next_week_label": nav["next_day"],
-        "lang_switch": nav["switch"],
-        "lang_switch_lang": nav["switch_lang"],
-        "theme_dark": "Dunkel" if lang == "de" else "Dark",
-        "theme_light": "Hell" if lang == "de" else "Light",
-        "theme_toggle": "Dunkelmodus umschalten" if lang == "de" else "Toggle dark mode",
+        "language_label": "Sprache" if lang == "de" else "Language",
+        "theme_to_dark": "Zu Dunkelmodus wechseln" if lang == "de" else "Switch to dark mode",
+        "theme_to_light": "Zu Hellmodus wechseln" if lang == "de" else "Switch to light mode",
         "site_nav": nav["site"],
     }
 

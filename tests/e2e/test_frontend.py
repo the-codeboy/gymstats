@@ -197,7 +197,7 @@ def test_frontend_pages_and_interactions(live_server: str, browser: Browser) -> 
             break
     assert future, "no future day available for the forecast check"
 
-    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    context = browser.new_context(viewport={"width": 1440, "height": 900}, locale="de-DE")
     page = context.new_page()
     collect(page)
     _check_page(page, f"{live_server}/", "desktop-today.png")
@@ -248,6 +248,7 @@ def test_frontend_pages_and_interactions(live_server: str, browser: Browser) -> 
     expect(page.locator("#current-meta")).to_have_count(0)
 
     mobile = browser.new_context(
+        locale="de-DE",
         viewport={"width": 390, "height": 844},
         is_mobile=True,
         has_touch=True,
@@ -258,7 +259,9 @@ def test_frontend_pages_and_interactions(live_server: str, browser: Browser) -> 
     _check_page(mobile_page, f"{live_server}/en/", "mobile-en.png", mobile=True)
     mobile.close()
 
-    narrow = browser.new_context(viewport={"width": 360, "height": 800}, is_mobile=True, has_touch=True)
+    narrow = browser.new_context(
+        viewport={"width": 360, "height": 800}, is_mobile=True, has_touch=True, locale="de-DE"
+    )
     narrow_page = narrow.new_page()
     collect(narrow_page)
     narrow_page.goto(f"{live_server}/", wait_until="networkidle")

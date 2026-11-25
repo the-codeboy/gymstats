@@ -2,16 +2,35 @@
   "use strict";
 
   const root = document.documentElement;
-  const key = "gymstats-theme";
+  const themeKey = "gymstats-theme";
+  const langKey = "gymstats-lang";
 
-  let saved = null;
-  try {
-    saved = localStorage.getItem(key);
-  } catch {
-    saved = null;
+  function stored(key) {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
   }
+
+  // Default language follows the browser until the visitor chooses DE or EN.
+  const currentLang = root.lang === "de" ? "de" : "en";
+  const savedLang = stored(langKey);
+  const browserLang = (navigator.languages?.[0] || navigator.language || "").toLowerCase();
+  const desiredLang = savedLang === "de" || savedLang === "en" ? savedLang : browserLang.startsWith("de") ? "de" : "en";
+  const atGermanRoot = location.pathname === "/" || location.pathname === "/de/";
+  if (
+    (savedLang && savedLang !== currentLang) ||
+    (!savedLang && currentLang === "de" && desiredLang === "en" && atGermanRoot)
+  ) {
+    const url = new URL(location.href);
+    url.pathname = desiredLang === "de" ? "/" : "/en/";
+    location.replace(url.toString());
+  }
+
+  const savedTheme = stored(themeKey);
   const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-  const initial = saved === "dark" || saved === "light" ? saved : systemDark ? "dark" : "light";
+  const initial = savedTheme === "dark" || savedTheme === "light" ? savedTheme : systemDark ? "dark" : "light";
   root.dataset.theme = initial;
   root.style.colorScheme = initial;
 
@@ -22,8 +41,7 @@
     const button = document.getElementById("theme-toggle");
     if (!button) return;
     const dark = root.dataset.theme === "dark";
-    button.textContent = dark ? button.dataset.lightLabel : button.dataset.darkLabel;
-    button.setAttribute("aria-label", button.dataset.toggleLabel);
+    button.setAttribute("aria-label", dark ? button.dataset.lightLabel : button.dataset.darkLabel);
     button.setAttribute("aria-pressed", dark ? "true" : "false");
   }
 
@@ -32,7 +50,7 @@
     root.style.colorScheme = theme;
     if (meta) meta.setAttribute("content", theme === "dark" ? "#0d100e" : "#ffffff");
     try {
-      localStorage.setItem(key, theme);
+      localStorage.setItem(themeKey, theme);
     } catch {
       // Private mode may reject storage; the switch still works for this page.
     }
@@ -47,5 +65,14 @@
         setTheme(root.dataset.theme === "dark" ? "light" : "dark");
       });
     }
+    document.querySelectorAll(".lang-switch a").forEach((link) => {
+      link.addEventListener("click", () => {
+        try {
+          localStorage.setItem(langKey, link.getAttribute("hreflang"));
+        } catch {
+          // The destination URL still selects the language.
+        }
+      });
+    });
   });
 })();
