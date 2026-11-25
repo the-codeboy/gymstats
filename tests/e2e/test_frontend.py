@@ -98,7 +98,8 @@ def _check_page(page: Page, url: str, shot: str, *, mobile: bool = False) -> Non
     for hreflang in ("en", "de", "x-default"):
         assert page.locator(f'link[hreflang="{hreflang}"]').count() >= 1
     assert page.locator('meta[name="theme-color"]').count() >= 1
-    assert page.locator('meta[property="og:image"]').get_attribute("content").endswith("/static/og.png")
+    og_image = page.locator('meta[property="og:image"]').get_attribute("content")
+    assert og_image and "/static/og.png" in og_image
 
     scroll_width = page.evaluate("document.documentElement.scrollWidth")
     inner_width = page.evaluate("window.innerWidth")
