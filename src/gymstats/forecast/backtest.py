@@ -359,9 +359,21 @@ def run_backtest(
                 ablations[name]["mase_delta_vs_full"] = ablations[name]["mase"] - full_q50["mase"]
 
     calibration_buckets = {
-        name: bucket
+        name: {
+            key: value
+            for key, value in bucket.items()
+            if key in {"mae", "rmse", "mase", "coverage", "interval_width", "rows"}
+        }
         for name, bucket in full_metrics.by_horizon.items()
-        if "coverage" in bucket
+    }
+    before_calibration = {
+        "coverage": float(
+            np.mean([f["model_before_calibration"]["coverage"] for f in folds_out])
+        ),
+        "interval_width": float(
+            np.mean([f["model_before_calibration"]["interval_width"] for f in folds_out])
+        ),
+        "pinball": float(np.mean([f["model_before_calibration"]["pinball"] for f in folds_out])),
     }
     report = {
         "generated_at": datetime.now(settings.tz).isoformat(timespec="seconds"),
@@ -395,7 +407,17 @@ def run_backtest(
             "target_coverage": 0.8,
             "coverage": full_metrics.coverage,
             "interval_width": full_metrics.interval_width,
-            "buckets": calibration_buckets,
+            "coverage_before": before_calibration["coverage"],
+            "interval_width_before": before_calibration["interval_width"],
+            "pinball_before": before_calibration["pinball"],
+            "by_horizon": calibration_buckets,
+            "offsets": [
+                {
+                    "fold": fold["fold"],
+                    "buckets": fold["calibration"].get("buckets", {}),
+                }
+                for fold in folds_out
+            ],
         },
         "folds": folds_out,
         "timing": {

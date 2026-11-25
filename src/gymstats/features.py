@@ -453,23 +453,26 @@ def _attach_weather(
             frame[column] = ctx.full[column].reindex(frame.index) if column in ctx.full else np.nan
         return frame
 
-    lead = max(1, (target_day - origin.date()).days)
-    lead = min(lead, max(weather_data.LEAD_DAYS))
-    source = (ctx.lead_weather or {}).get(lead)
-    if source is None:
-        # Fall back to the closest available lead instead of silently using
-        # observed weather from the future.
-        available = sorted((ctx.lead_weather or {}).keys())
-        source = (ctx.lead_weather or {}).get(available[-1]) if available else None
-    if source is None or source.empty:
-        for column in WEATHER_FEATURES:
-            frame[column] = np.nan
-    else:
-        for column in WEATHER_FEATURES:
-            frame[column] = source[column].reindex(frame.index) if column in source else np.nan
+    # A forecast with lead L is issued L * 24h before the valid time.  Choose
+    # the smallest lead that was issued at or before the origin for *this row*;
+    # using the calendar-day difference would silently use a run issued later
+    # in the day for target rows late in the day.
+    horizon_hours = (frame.index - pd.Timestamp(origin)).total_seconds() / 3600.0
+    leads = np.ceil(np.maximum(horizon_hours, 0.0) / 24.0).astype(int)
+    leads = np.clip(leads, 1, max(weather_data.LEAD_DAYS))
+    frame["weather_lead_days"] = leads.astype(float)
+    available = sorted((ctx.lead_weather or {}).keys())
+    for column in WEATHER_FEATURES:
+        values = np.full(len(frame), np.nan)
+        for lead in np.unique(leads):
+            mask = leads == lead
+            source_lead = next((candidate for candidate in available if candidate >= lead), None)
+            source = (ctx.lead_weather or {}).get(source_lead) if source_lead is not None else None
+            if source is not None and column in source:
+                values[mask] = source[column].reindex(frame.index[mask]).to_numpy(dtype=float)
+        frame[column] = values
     frame["weather_missing"] = frame["temperature_2m"].isna().astype(float)
     frame["weather_daily_missing"] = frame["day_temp_max"].isna().astype(float)
-    frame["weather_lead_days"] = float(lead)
     return frame
 
 
@@ -559,7 +562,6 @@ def build_training_frame(
                 rows = mask_lags(rows, origin)
                 rows["origin"] = origin
                 rows["day"] = day
-                rows["weather_source_lead"] = float(max(1, rule.lead_days))
                 rows = rows[rows["y"].notna()]
                 if rows.empty:
                     continue

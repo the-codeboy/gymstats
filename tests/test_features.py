@@ -137,13 +137,10 @@ def test_training_frame_uses_lead_weather_not_observed(gym_context):
     days = [end - timedelta(days=2)]
     frame = build_training_frame(context, days, rules=FULL_ORIGIN_RULES)
     assert not frame.empty
-    same_day = frame[frame["lead_days"] == 0]
-    day_before = frame[frame["lead_days"] == 1]
-    two_days = frame[frame["lead_days"] == 2]
-    assert (same_day["temperature_2m"] == 1.0).all()
-    assert (day_before["temperature_2m"] == 1.0).all()
-    assert (two_days["temperature_2m"] == 2.0).all()
-    assert (frame["weather_source_lead"] >= 1).all()
+    expected_lead = np.clip(np.ceil(frame["horizon_min"].to_numpy() / 1440.0).astype(int), 1, 7)
+    np.testing.assert_array_equal(frame["weather_lead_days"].to_numpy(dtype=int), expected_lead)
+    np.testing.assert_allclose(frame["temperature_2m"].to_numpy(), expected_lead.astype(float))
+    assert (frame["day_temp_max"].to_numpy() == expected_lead + 100).all()
 
 
 def test_training_frame_horizons_are_multi_day(gym_context):

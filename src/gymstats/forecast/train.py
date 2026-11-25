@@ -34,6 +34,7 @@ from ..config import Settings, get_settings
 from ..features import (
     CALENDAR_FEATURES,
     FEATURE_COLUMNS,
+    TIME_FEATURES,
     WEATHER_FEATURES,
     build_context,
     build_training_frame,
@@ -268,6 +269,11 @@ def train_model(
         "threads": threads,
         "feature_count": len(active_features),
         "feature_names": list(active_features),
+        "feature_groups": {
+            "time": sum(c in TIME_FEATURES for c in active_features),
+            "calendar": sum(c in CALENDAR_FEATURES for c in active_features),
+            "weather": sum(c in WEATHER_FEATURES for c in active_features),
+        },
     }
     bundle.training = {
         "quick": quick,
