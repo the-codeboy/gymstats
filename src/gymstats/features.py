@@ -160,11 +160,13 @@ FULL_ORIGIN_RULES: tuple[OriginRule, ...] = (
     OriginRule(1, (7, 19), 30),
     OriginRule(2, (7,), 30),
     OriginRule(3, (7,), 60),
+    OriginRule(6, (7,), 120),
 )
 QUICK_ORIGIN_RULES: tuple[OriginRule, ...] = (
     OriginRule(0, (8, 12, 16, 20), 20),
     OriginRule(1, (8, 20), 60),
     OriginRule(2, (8,), 60),
+    OriginRule(6, (7,), 120),
 )
 
 
@@ -272,8 +274,7 @@ def build_context(
             days_to_profile.append(day)
             day += timedelta(days=1)
     for day in days_to_profile:
-        if first_day <= day <= last_day:
-            profiles[day] = gym_data.seasonal_profile(gym.target, day)
+        profiles[day] = gym_data.seasonal_profile(gym.target, day)
 
     baseline = (
         pd.concat(profiles.values()).sort_index()
@@ -282,11 +283,12 @@ def build_context(
     )
     baseline = baseline[~baseline.index.duplicated(keep="last")].reindex(index)
 
-    # Lags use raw observations, never interpolated values: interpolation could
-    # borrow a value from after the origin at the edge of a gap.
+    # Lags come from the full observation series, not from the (possibly
+    # compact) target index.  Raw values only: interpolation could borrow a
+    # value from after the forecast origin at a gap edge.
     s10 = gym.target.reindex(index)
     s10_raw = gym.target
-    smooth = s10.rolling(2, min_periods=1).mean()
+    smooth = s10_raw.rolling(2, min_periods=1).mean()
 
     full = time_features
     if len(weather):
@@ -306,7 +308,7 @@ def build_context(
     full["baseline_spread"] = full["baseline_q90"] - full["baseline_q10"]
 
     for lag_days in LAG_DAYS:
-        lag = _lookup(s10, index, timedelta(days=lag_days))
+        lag = _lookup(s10_raw, index, timedelta(days=lag_days))
         smooth_lag = _lookup(smooth, index, timedelta(days=lag_days))
         full[f"lag{lag_days}d"] = lag
         full[f"lag{lag_days}d_smooth"] = smooth_lag

@@ -48,10 +48,12 @@ from ..features import (
     training_days,
 )
 from .model import (
+    baseline_offset,
     calibrate_intervals,
     evaluate_point,
     evaluate_predictions,
     make_bundle,
+    residual_target_frame,
     train_quantile_models,
 )
 
@@ -59,10 +61,20 @@ NO_WEATHER_COLUMNS = tuple(c for c in FEATURE_COLUMNS if c not in set(WEATHER_FE
 NO_CALENDAR_COLUMNS = tuple(c for c in FEATURE_COLUMNS if c not in set(CALENDAR_FEATURES))
 
 
+def _json_safe(value: Any) -> Any:
+    if isinstance(value, float) and not np.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    return value
+
+
 def _atomic_write_json(path: Path, payload: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(path.suffix + f".tmp{os.getpid()}")
-    temp.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
+    temp.write_text(json.dumps(_json_safe(payload), indent=2), encoding="utf-8")
     os.replace(temp, path)
 
 
@@ -100,7 +112,13 @@ def _split_frames(
 
 def _fit_full(train: pd.DataFrame, *, quick: bool, threads: int, seed: int) -> tuple[dict[str, Any], tuple[str, ...]]:
     columns = select_active_features(train)
-    models = train_quantile_models(train, columns=columns, quick=quick, threads=threads, seed=seed)
+    models = train_quantile_models(
+        residual_target_frame(train),
+        columns=columns,
+        quick=quick,
+        threads=threads,
+        seed=seed,
+    )
     return models, columns
 
 
@@ -186,6 +204,7 @@ def run_backtest(
     fit_seconds = 0.0
     last_day = available_days[-1]
     used_folds = 0
+    latest_features: tuple[str, ...] = tuple(FEATURE_COLUMNS)
     for fold_index in range(folds):
         # Seasonal rolling origin: test blocks are spaced across the year so
         # lecture, exam/break and weekend/weekday effects are all represented.
@@ -212,12 +231,14 @@ def run_backtest(
         train = set_recency_weights(train, train_end)
         calibration = set_recency_weights(calibration, calibration_end)
         models, active_features = _fit_full(train, quick=quick, threads=threads, seed=seed)
+        latest_features = active_features
         bundle = make_bundle(
             models,
             {},
             data_watermark=db.watermark(settings.db_path),
             trained_through=test_end.isoformat(),
             feature_names=active_features,
+            target_mode="residual",
         )
         calibration_info = calibrate_intervals(bundle, calibration)
         before = evaluate_predictions(test, bundle.predict(test, calibrated=False))
@@ -230,7 +251,9 @@ def run_backtest(
         test_frames.append(test_with_fold)
         test_predictions.append(predictions)
 
-        q50_full = _predict_q50(models, test, active_features)
+        # Feature ablation baseline: the production residual target without
+        # calibration, so weather/calendar deltas are like-for-like.
+        q50_full = _predict_q50(models, test, active_features) + baseline_offset(test)
         full_q50_metrics = _point_metrics(test, q50_full)
         ablation_frames["full_q50"].append(
             pd.DataFrame(
@@ -250,14 +273,14 @@ def run_backtest(
         ):
             columns = select_active_features(train, base_columns)
             ablation_models[name] = train_quantile_models(
-                train,
+                residual_target_frame(train),
                 columns=columns,
                 quantiles=(("q50", 0.5),),
                 quick=quick,
                 threads=threads,
                 seed=seed,
             )["q50"]
-            prediction = ablation_models[name].predict(feature_matrix(test, columns))
+            prediction = ablation_models[name].predict(feature_matrix(test, columns)) + baseline_offset(test)
             ablation_frames[name].append(
                 pd.DataFrame(
                     {
@@ -275,14 +298,14 @@ def run_backtest(
                 obs_train = set_recency_weights(obs_train, train_end)
                 obs_columns = select_active_features(obs_train)
                 obs_model = train_quantile_models(
-                    obs_train,
+                    residual_target_frame(obs_train),
                     columns=obs_columns,
                     quantiles=(("q50", 0.5),),
                     quick=quick,
                     threads=threads,
                     seed=seed,
                 )["q50"]
-                obs_prediction = _predict_q50({"q50": obs_model}, obs_test, obs_columns)
+                obs_prediction = _predict_q50({"q50": obs_model}, obs_test, obs_columns) + baseline_offset(obs_test)
                 ablation_frames["observed_weather_proxy"].append(
                     pd.DataFrame(
                         {
@@ -386,8 +409,9 @@ def run_backtest(
             "fold_stride_days": fold_stride_days,
             "weather": "previous-runs archived forecast at the row's lead (lead-time honest)",
             "weather_proxy": "observed_weather_proxy uses reanalysis at the target time (upper bound, not production)",
-            "model": "HistGradientBoosting quantile P10/P50/P90 with recency weights",
+            "model": "HistGradientBoosting quantile P10/P50/P90 on baseline residuals with recency weights",
             "calibration": "split-conformal CQR on the calibration block",
+            "ablation_target": "ablations use the same residual target as production",
             "hyperparameters": "quick" if quick else "full",
             "mase_denominator": "same-weekday-last-week absolute error",
         },
@@ -398,6 +422,13 @@ def run_backtest(
             "weather_missing_rate": float(frame_all["weather_missing"].mean()),
         },
         "model": full_metrics.as_dict(),
+        "target_mode": "residual",
+        "features": {
+            "count": len(latest_features),
+            "names": list(latest_features),
+            "weather": sum(name in WEATHER_FEATURES for name in latest_features),
+            "calendar": sum(name in CALENDAR_FEATURES for name in latest_features),
+        },
         "baseline": {
             "seasonal_profile": _point_metrics(test_frame, baseline_seasonal),
             "last_week": _point_metrics(test_frame, baseline_last_week),

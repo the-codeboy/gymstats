@@ -8,15 +8,18 @@ from datetime import datetime, time, timedelta
 import numpy as np
 import pandas as pd
 
+from gymstats import calendar as rwth_calendar
 from gymstats import data as gym_data
 from gymstats.features import FEATURE_COLUMNS, select_active_features
 from gymstats.forecast.baseline import baseline_predictions
 from gymstats.forecast.model import (
     ModelBundle,
+    baseline_offset,
     calibrate_intervals,
     conformal_offsets,
     evaluate_predictions,
     make_bundle,
+    residual_target_frame,
     train_quantile_models,
 )
 from gymstats.forecast.service import ForecastService
@@ -28,9 +31,8 @@ from .conftest import seed_observations
 def _synthetic_frame(n: int = 420, seed: int = 4) -> pd.DataFrame:
     rng = np.random.default_rng(seed)
     index = pd.date_range("2026-01-01", periods=n, freq="10min")
-    frame = pd.DataFrame(index=index)
-    for column in FEATURE_COLUMNS:
-        frame[column] = rng.normal(size=n)
+    data = {column: rng.normal(size=n) for column in FEATURE_COLUMNS}
+    frame = pd.DataFrame(data, index=index)
     frame["tod_sin1"] = np.sin(np.arange(n) / 24)
     frame["baseline"] = rng.uniform(0, 120, n)
     frame["y"] = np.clip(frame["baseline"] + rng.normal(0, 12, n), 0, 200)
@@ -91,6 +93,18 @@ def test_conformal_offsets_use_finite_sample_rank():
     assert np.isfinite(calibration["buckets"]["all"]["offset"])
 
 
+def test_residual_target_is_mechanically_sound():
+    frame = _synthetic_frame(120)
+    offset = baseline_offset(frame)
+    assert offset.shape == (len(frame),)
+    np.testing.assert_allclose(offset, frame["baseline"].to_numpy())
+    residual = residual_target_frame(frame)
+    np.testing.assert_allclose(
+        residual["y"].to_numpy(), frame["y"].to_numpy() - frame["baseline"].to_numpy()
+    )
+    np.testing.assert_allclose(residual["baseline"].to_numpy(), frame["baseline"].to_numpy())
+
+
 def test_artifact_roundtrip_preserves_feature_names_and_calibration(tmp_path):
     frame = _synthetic_frame(300)
     active = select_active_features(frame, min_non_null=20)
@@ -144,6 +158,7 @@ def test_train_model_and_service_use_artifact(settings):
     assert metrics["calibration"]["method"] == "cqr"
     assert metrics["splits"]["train_days"] > 20
     assert bundle.feature_names
+    assert bundle.target_mode == "residual"
     assert metrics["feature_count"] == len(bundle.feature_names)
     assert (settings.model_dir / "current.joblib").exists()
     assert (settings.model_dir / "metrics.json").exists()
@@ -179,6 +194,25 @@ def test_service_falls_back_to_baseline_without_artifact(settings):
     assert service.model_version == "baseline"
     assert service.predict_day(today - timedelta(days=1), now=now) is None
     assert service.predict_day(today + timedelta(days=settings.forecast_days_ahead + 1), now=now) is None
+
+
+def test_service_zeroes_before_opening_and_on_closures(settings, monkeypatch):
+    seed_observations(settings, days=90)
+    target = datetime.now(settings.tz).date() + timedelta(days=1)
+    now = datetime.combine(target - timedelta(days=1), time(12, 0))
+    service = ForecastService(settings, model_path=settings.model_dir / "missing.joblib")
+    payload = service.predict_day(target, now=now)
+    assert payload is not None
+    open_hour, _ = rwth_calendar.opening_hours_for(target)
+    for epoch, p10, p50, p90 in payload["points"]:
+        hour = datetime.fromtimestamp(epoch / 1000, settings.tz).hour
+        if hour < open_hour:
+            assert (p10, p50, p90) == (0.0, 0.0, 0.0)
+
+    monkeypatch.setattr(rwth_calendar, "GYM_CLOSURES", frozenset({target}))
+    closed = service.predict_day(target, now=now)
+    assert closed is not None
+    assert all(p10 == p50 == p90 == 0.0 for _epoch, p10, p50, p90 in closed["points"])
 
 
 def test_baseline_predictions_are_ordered(settings):

@@ -165,6 +165,34 @@ def _pinball(y: np.ndarray, prediction: np.ndarray, quantile: float) -> float:
     return float(np.mean(np.maximum(quantile * delta, (quantile - 1) * delta)))
 
 
+def baseline_offset(frame: pd.DataFrame, *, fill_zero: bool = True) -> np.ndarray:
+    """Robust fallback level for residual targets.
+
+    The seasonal profile is the primary baseline; the same-slot last-week value
+    fills gaps.  ``fill_zero=True`` is used for fitting so that missing early
+    history behaves like an absolute model.
+    """
+    n = len(frame)
+    values = (
+        pd.to_numeric(frame["baseline"], errors="coerce").to_numpy(dtype=float)
+        if "baseline" in frame
+        else np.full(n, np.nan)
+    )
+    if "lag7d" in frame:
+        last_week = pd.to_numeric(frame["lag7d"], errors="coerce").to_numpy(dtype=float)
+        values = np.where(np.isfinite(values), values, last_week)
+    if fill_zero:
+        values = np.where(np.isfinite(values), values, 0.0)
+    return values
+
+
+def residual_target_frame(frame: pd.DataFrame) -> pd.DataFrame:
+    """Copy whose target is ``y - baseline`` for residual GBM training."""
+    out = frame.copy()
+    out["y"] = out["y"].to_numpy(dtype=float) - baseline_offset(frame)
+    return out
+
+
 def _mase_denominator(frame: pd.DataFrame, mask: np.ndarray) -> float:
     y = frame["y"].to_numpy(dtype=float)
     naive = frame["lag7d"].to_numpy(dtype=float) if "lag7d" in frame else np.full_like(y, np.nan)
@@ -297,6 +325,7 @@ class ModelBundle:
     calibration: dict[str, Any] = field(default_factory=dict)
     torch_model: dict[str, Any] | None = None
     torch_ensemble_weight: float | None = None
+    target_mode: str = "absolute"
     training: dict[str, Any] = field(default_factory=dict)
     _torch_runtime: Any = field(default=None, repr=False, compare=False)
 
@@ -311,6 +340,8 @@ class ModelBundle:
             self.torch_model = None
         if not hasattr(self, "torch_ensemble_weight"):
             self.torch_ensemble_weight = None
+        if not hasattr(self, "target_mode"):
+            self.target_mode = "absolute"
         if not hasattr(self, "training"):
             self.training = {}
         if not hasattr(self, "_torch_runtime"):
@@ -319,9 +350,12 @@ class ModelBundle:
     def _gbm_predict(self, frame: pd.DataFrame) -> pd.DataFrame:
         x = feature_matrix(frame, self.feature_names)
         out = pd.DataFrame(index=frame.index)
-        for key, _ in QUANTILES:
-            model = self.models[key]
-            out[key] = model.predict(x)
+        # HistGradientBoosting's per-tree predictor has a large parallel-region
+        # overhead for small frames; two threads is both faster and politer.
+        with threadpool_limits(limits=2):
+            for key, _ in QUANTILES:
+                model = self.models[key]
+                out[key] = model.predict(x)
         return out
 
     def _torch_predict(self, frame: pd.DataFrame) -> pd.DataFrame | None:
@@ -348,6 +382,14 @@ class ModelBundle:
 
     def predict(self, frame: pd.DataFrame, *, calibrated: bool = True) -> pd.DataFrame:
         out = self._gbm_predict(frame)
+        offset = (
+            baseline_offset(frame)
+            if self.target_mode == "residual"
+            else None
+        )
+        if offset is not None:
+            for key in ("q10", "q50", "q90"):
+                out[key] = out[key].to_numpy(dtype=float) + offset
         if self.torch_model:
             torch_out = self._torch_predict(frame)
             if torch_out is not None:
@@ -417,6 +459,7 @@ class ModelBundle:
                 "metrics": self.metrics,
                 "calibration": self.calibration,
                 "feature_names": list(self.feature_names),
+                "target_mode": self.target_mode,
                 "torch": {
                     "available": self.torch_model is not None,
                     "ensemble_weight": self.torch_ensemble_weight,
@@ -445,6 +488,7 @@ def make_bundle(
     trained_through: str | None,
     feature_names: tuple[str, ...] | list[str] | None = None,
     training: dict[str, Any] | None = None,
+    target_mode: str = "absolute",
 ) -> ModelBundle:
     version = datetime.now().strftime("%Y%m%dT%H%M%S")
     return ModelBundle(
@@ -457,6 +501,7 @@ def make_bundle(
         trained_through=trained_through,
         feature_names=tuple(feature_names or FEATURE_COLUMNS),
         training=training or {},
+        target_mode=target_mode,
     )
 
 

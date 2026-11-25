@@ -34,6 +34,7 @@ from ..config import Settings, get_settings
 from ..features import (
     CALENDAR_FEATURES,
     FEATURE_COLUMNS,
+    QUICK_ORIGIN_RULES,
     TIME_FEATURES,
     WEATHER_FEATURES,
     build_context,
@@ -48,11 +49,22 @@ from .model import (
     evaluate_point,
     evaluate_predictions,
     make_bundle,
+    residual_target_frame,
     train_quantile_models,
 )
 
 NO_WEATHER_COLUMNS = tuple(c for c in FEATURE_COLUMNS if c not in set(WEATHER_FEATURES))
 NO_CALENDAR_COLUMNS = tuple(c for c in FEATURE_COLUMNS if c not in set(CALENDAR_FEATURES))
+
+
+def _json_safe(value: Any) -> Any:
+    if isinstance(value, float) and not np.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    return value
 
 
 def _atomic_write(path: Path, text: str) -> None:
@@ -144,7 +156,9 @@ def train_model(
     if len(train_days) < 14:
         raise RuntimeError("not enough training days after the chronological split")
 
-    frame_all = build_training_frame(context, available_days, quick=quick)
+    frame_all = build_training_frame(
+        context, available_days, rules=QUICK_ORIGIN_RULES
+    )
     if frame_all.empty:
         raise RuntimeError("could not build a training frame (check history and weather)")
     frame_all = frame_all[frame_all["y"].notna()]
@@ -163,7 +177,11 @@ def train_model(
         raise RuntimeError("no usable feature columns in the training split")
     fit_started = time.monotonic()
     models = train_quantile_models(
-        train_all, columns=active_features, quick=quick, threads=threads, seed=seed
+        residual_target_frame(train_all),
+        columns=active_features,
+        quick=quick,
+        threads=threads,
+        seed=seed,
     )
     timings["gbm_fit_seconds"] = round(time.monotonic() - fit_started, 2)
     bundle = make_bundle(
@@ -173,6 +191,7 @@ def train_model(
         trained_through=test_days[-1].isoformat(),
         feature_names=active_features,
         training={"days": days, "quick": quick, "threads": threads},
+        target_mode="residual",
     )
 
     torch_info: dict[str, Any] = {"available": False, "trained": False}
@@ -231,7 +250,11 @@ def train_model(
     if production_features:
         active_features = production_features
     final_models = train_quantile_models(
-        frame_prod, columns=active_features, quick=quick, threads=threads, seed=seed
+        residual_target_frame(frame_prod),
+        columns=active_features,
+        quick=quick,
+        threads=threads,
+        seed=seed,
     )
     timings["refit_seconds"] = round(time.monotonic() - refit_started, 2)
     bundle.models = final_models
@@ -240,6 +263,7 @@ def train_model(
     bundle.trained_through = today.isoformat()
     bundle.data_watermark = db.watermark(settings.db_path)
     timings["total_seconds"] = round(time.monotonic() - started, 2)
+    timings["process_cpu_seconds"] = round(time.process_time(), 2)
 
     bundle.metrics = {
         "holdout": metrics.as_dict(),
@@ -267,6 +291,7 @@ def train_model(
         "timing": timings,
         "quick": quick,
         "threads": threads,
+        "target_mode": bundle.target_mode,
         "feature_count": len(active_features),
         "feature_names": list(active_features),
         "feature_groups": {
@@ -281,6 +306,7 @@ def train_model(
         "threads": threads,
         "timing": timings,
         "torch": torch_info,
+        "target_mode": bundle.target_mode,
     }
 
     target = Path(output) if output else settings.model_dir / "current.joblib"
@@ -290,7 +316,7 @@ def train_model(
     _copy_atomic(target, versioned)
     _atomic_write(
         settings.model_dir / "metrics.json",
-        json.dumps(bundle.metrics, indent=2, default=str),
+        json.dumps(_json_safe(bundle.metrics), indent=2),
     )
     return bundle, bundle.metrics
 

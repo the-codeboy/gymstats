@@ -85,7 +85,7 @@ def test_prediction_frame_never_reads_after_origin(gym_context):
     assert not frame.empty
     raw = context.s10_raw
     for lag in (1, 2, 3, 7, 14, 21, 28):
-        source = frame.index - pd.Timedelta(days=lag)
+        source = frame.index - timedelta(days=lag)
         after = source > origin
         assert frame.loc[after, f"lag{lag}d"].isna().all()
         before = ~after
@@ -177,6 +177,46 @@ def test_select_active_features_drops_constant_and_nan():
     )
     active = select_active_features(frame, ["a", "constant", "nan", "short"], min_non_null=2)
     assert active == ("a",)
+
+
+def test_compact_prediction_context_matches_full_context(settings):
+    first, end = seed_observations(settings, days=100)
+    gym = gym_data.load_series(
+        settings, start=datetime.combine(first - timedelta(days=63), datetime.min.time())
+    )
+    now = datetime.combine(end, datetime.min.time()).replace(hour=23)
+    full = build_context(
+        settings, gym, end - timedelta(days=20), end, now=now, weather_mode="lead"
+    )
+    compact = build_context(
+        settings,
+        gym,
+        end,
+        end,
+        now=now,
+        weather_mode="lead",
+        profile_days={end, end - timedelta(days=1)},
+    )
+    origin = datetime.combine(end, datetime.min.time()) + timedelta(hours=12)
+    full_frame = build_prediction_frame(full, end, origin)
+    compact_frame = build_prediction_frame(compact, end, origin)
+    for column in (
+        "baseline",
+        "baseline_q10",
+        "baseline_q90",
+        "lag1d",
+        "lag3d",
+        "lag7d",
+        "last4w_med",
+        "last",
+        "mean30",
+        "origin_day_ratio",
+    ):
+        np.testing.assert_allclose(
+            full_frame[column].to_numpy(dtype=float),
+            compact_frame[column].to_numpy(dtype=float),
+            equal_nan=True,
+        )
 
 
 def test_feature_matrix_covers_all_declared_features(gym_context):
