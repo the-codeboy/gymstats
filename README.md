@@ -25,7 +25,7 @@ rest of the day.
   language/theme switch at the top, Archivo display type and one restrained
   green accent. Server-rendered content, a hand-drawn SVG chart, no CDN, proper
   semantics, JSON-LD, canonical/hreflang, sitemap and robots. Verified with
-  Playwright and Lighthouse: mobile 98/100/100/100
+  Playwright and Lighthouse: mobile 100/100/100/100
   (performance/accessibility/best-practices/SEO), desktop 100/100/100/100.
 - **Maintainable data.** A proper `uv` project, indexed SQLite queries, weather
   sync, a low-priority retrainer and a scraper that is safe to run as a service.
