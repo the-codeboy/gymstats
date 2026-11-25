@@ -21,9 +21,10 @@ rest of the day.
   model (P10/P50/P90) using recent observations, weekly seasonality, RWTH term
   dates, NRW holidays and Open-Meteo weather. The 80% band is calibrated on a
   rolling holdout instead of being decorative.
-- **A calmer site.** Server-rendered content, a hand-drawn SVG chart, one
-  typeface, no CDN, proper semantics, JSON-LD, canonical/hreflang, sitemap and
-  robots. The design is intentionally utilitarian rather than templated.
+- **A calmer site.** A noticeboard-like layout on concrete-grey paper, Archivo
+  display type and one safety-yellow marker. Server-rendered content, a
+  hand-drawn SVG chart, no CDN, proper semantics, JSON-LD, canonical/hreflang,
+  sitemap and robots.
 - **Maintainable data.** A proper `uv` project, indexed SQLite queries, weather
   sync, a low-priority retrainer and a scraper that is safe to run as a service.
 
@@ -126,6 +127,28 @@ All settings are environment variables; see `.env.example`.
 6. **Optional neural candidate.** If `torch` is installed, a compact quantile
    MLP can train on CUDA/XPU/MPS/CPU. It is used only when it improves the
    validation score; the server always works with the GBM artifact alone.
+
+### Measured results
+
+Holdout is the last seven days, with a rolling-origin gap before it:
+
+| Predictor | MAE | RMSE | MASE |
+|---|---:|---:|---:|
+| Quantile GBM (residual target) | **8.19** | **10.67** | **0.812** |
+| Seasonal profile | 15.11 | 18.34 | 1.499 |
+| Same weekday last week | 10.08 | 13.14 | 1.000 |
+
+The 80% CQR interval covers **88.0%** of holdout rows (width 30.9); on the
+stricter four-season rolling-origin backtest coverage is **78.9%** (target 80%),
+with MAE **10.35 / MASE 0.691** versus 14.60 / 0.975 for the seasonal profile
+and 14.63 / 0.978 for last week. Removing forecast weather costs about +0.95
+MAE, so it earns its place; the calendar is retained for term/holiday coverage
+even though its marginal ablation was neutral. `reports/backtest.json` has the
+full fold, ablation and calibration data.
+
+A full 730-day production fit takes about 8.5 minutes of wall time with two
+threads (within the 900 CPU-second retrain cap). Warm cached requests are
+single-digit milliseconds; an uncached forecast takes ~130–150 ms.
 
 ## Caching and response times
 

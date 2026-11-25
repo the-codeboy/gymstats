@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
+from . import calendar as rwth_calendar
 from . import db
 from .config import Settings
 
@@ -192,8 +193,14 @@ def summarize_day(values: pd.Series, *, capacity: int = 200) -> dict[str, object
             "coverage": 0.0,
         }
     peak_at = observed.idxmax()
-    quietest = observed.loc[observed.index.hour >= 6].min() if (observed.index.hour >= 6).any() else observed.min()
-    quietest_at = observed.loc[observed.index.hour >= 6].idxmin() if (observed.index.hour >= 6).any() else observed.idxmin()
+    day = observed.index[0].date()
+    open_hour, close_hour = rwth_calendar.opening_hours_for(day)
+    minutes = observed.index.hour * 60 + observed.index.minute
+    open_mask = (minutes >= open_hour * 60) & (minutes < close_hour * 60)
+    open_values = observed[open_mask]
+    quiet_source = open_values if not open_values.empty else observed
+    quietest = quiet_source.min()
+    quietest_at = quiet_source.idxmin()
     return {
         "observed": int(observed.size),
         "peak": float(observed.max()),
