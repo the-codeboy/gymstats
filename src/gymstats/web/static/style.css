@@ -31,10 +31,10 @@ html[data-theme="dark"] {
   --muted: #aab3a9;
   --line: #3a423b;
   --line-strong: #7d887c;
-  /* Neutral light grey: same hue family as the near-black green surface,
-     but with enough luminance for ~10:1 contrast on the dark background. */
-  --accent: #c6cbc5;
-  --accent-soft: #252a25;
+  /* One accent only: the best-time values need to stay the brightest text
+     in dark mode instead of disappearing into the muted grey. */
+  --accent: #8fd6a3;
+  --accent-soft: #1b2a20;
   --forecast: #9aa29a;
 }
 
@@ -208,7 +208,7 @@ h3 {
 }
 
 .theme-switch:hover {
-  color: var(--accent);
+  color: var(--muted);
 }
 
 .theme-switch:focus-visible {
@@ -363,14 +363,15 @@ main {
   color: var(--ink);
 }
 
-.day.is-selected {
-  background: var(--accent-soft);
-  color: var(--ink);
-  box-shadow: inset 0 -2px 0 var(--accent);
-}
-
 .day.is-today {
   color: var(--ink);
+}
+
+.day.is-selected,
+.day.is-selected:hover,
+.day.is-selected.is-today {
+  background: var(--ink);
+  color: var(--paper);
 }
 
 .day.is-today .day-name::after {
@@ -380,7 +381,7 @@ main {
   height: 5px;
   margin-left: 5px;
   border-radius: 50%;
-  background: var(--accent);
+  background: currentColor;
   vertical-align: 1px;
 }
 
@@ -489,20 +490,20 @@ main {
 }
 
 #chart-svg .now-line {
-  stroke: var(--accent);
+  stroke: var(--line-strong);
   stroke-width: 1;
   stroke-dasharray: 2 4;
   opacity: 0.7;
 }
 
 #chart-svg .now-dot {
-  fill: var(--accent);
+  fill: var(--ink);
   stroke: var(--paper);
   stroke-width: 2;
 }
 
 #chart-svg .now-label {
-  fill: var(--accent);
+  fill: var(--muted);
   font-size: 10px;
 }
 
@@ -514,7 +515,7 @@ main {
 }
 
 #chart-svg .hover-dot {
-  fill: var(--accent);
+  fill: var(--ink);
   stroke: var(--paper);
   stroke-width: 2;
   pointer-events: none;
