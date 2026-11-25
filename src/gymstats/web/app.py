@@ -21,7 +21,7 @@ from .cache import ForecastCache, ForecastScheduler
 from .day import DayService
 
 log = logging.getLogger(__name__)
-ASSET_VERSION = os.getenv("GYMSTATS_ASSET_VERSION", "20261125")
+ASSET_VERSION = os.getenv("GYMSTATS_ASSET_VERSION", "20261125b")
 
 
 def _json_safe(value: Any) -> Any:

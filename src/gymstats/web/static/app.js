@@ -87,7 +87,11 @@
   const weekday = fmtWeekday.format(new Date(`${payload.date}T12:00:00Z`));
 
   function number(value) {
-    return Number.isFinite(Number(value)) ? Number(value) : null;
+    // Number(null) is 0; missing readings must stay missing instead of
+    // drawing a false observed line along the axis.
+    if (value === null || value === undefined || value === "") return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
   }
 
   function openHours(dateString) {
