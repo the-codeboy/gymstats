@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <title>Gymstats</title>
-  <rect width="64" height="64" fill="#121413"/>
-  <path d="M10 44 L22 31 L31 38 L44 20 L54 26" fill="none" stroke="#ecece8" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter"/>
-  <circle cx="54" cy="26" r="6" fill="#f0c400"/>
+  <rect width="64" height="64" fill="#1a1c1a"/>
+  <path d="M10 44 L22 31 L31 38 L44 20 L54 26" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter"/>
+  <circle cx="54" cy="26" r="6" fill="#2c6e49"/>
 </svg>

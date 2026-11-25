@@ -7,6 +7,7 @@ import json
 import logging
 import math
 import os
+import threading
 from datetime import date, datetime
 from typing import Any
 
@@ -21,7 +22,7 @@ from .cache import ForecastCache, ForecastScheduler
 from .day import DayService
 
 log = logging.getLogger(__name__)
-ASSET_VERSION = os.getenv("GYMSTATS_ASSET_VERSION", "20261125c")
+ASSET_VERSION = os.getenv("GYMSTATS_ASSET_VERSION", "20261125e")
 
 
 def _json_safe(value: Any) -> Any:
@@ -266,8 +267,8 @@ def create_app(
             "description": "Live occupancy and forecasts for the RWTH GYM in Aachen.",
             "start_url": "/",
             "display": "standalone",
-            "background_color": "#ecece8",
-            "theme_color": "#ecece8",
+            "background_color": "#ffffff",
+            "theme_color": "#ffffff",
             "icons": [
                 {
                     "src": f"/static/favicon.svg?v={ASSET_VERSION}",
@@ -353,11 +354,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     app = create_app(settings, start_scheduler=False)
     extensions = app.extensions["gymstats"]
-    try:
-        extensions["service"].warm()
-        extensions["cache"].refresh(datetime.now(settings.tz).date(), datetime.now(settings.tz))
-    except Exception:
-        log.exception("could not warm forecast cache")
+
+    def warm() -> None:
+        try:
+            extensions["service"].warm()
+            extensions["cache"].refresh(datetime.now(settings.tz).date(), datetime.now(settings.tz))
+        except Exception:
+            log.exception("could not warm forecast cache")
+
+    # Bind the HTTP socket immediately. The first page request waits for the
+    # cache with its bounded cold wait, while this thread fills it in parallel.
+    threading.Thread(target=warm, name="gymstats-warm", daemon=True).start()
     if settings.scheduler_enabled:
         app.start_background()
     from waitress import serve

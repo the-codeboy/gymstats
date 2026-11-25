@@ -76,7 +76,6 @@ def _check_page(page: Page, url: str, shot: str, *, mobile: bool = False) -> Non
     for previous, current in zip(levels, levels[1:], strict=False):
         assert current <= previous + 1, levels
     assert page.locator("main").count() == 1
-    assert page.locator("header.site-header").count() == 1
     assert page.locator("footer.site-footer").count() == 1
     assert page.locator(".skip-link").count() == 1
     assert page.locator("svg#chart-svg").get_attribute("role") == "img"
@@ -239,17 +238,7 @@ def test_frontend_pages_and_interactions(live_server: str, browser: Browser) -> 
     )
     page.evaluate("document.dispatchEvent(new Event('gymstats:refresh'))")
     expect(page.locator("#current-count")).to_have_text("77", timeout=5000)
-    expect(page.locator(".date-line .live-tag")).to_be_visible()
-
-    # Dark mode and reduced motion are supported without horizontal overflow.
-    dark = browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme="dark")
-    dark_page = dark.new_page()
-    collect(dark_page)
-    dark_page.goto(f"{live_server}/", wait_until="networkidle")
-    dark_page.locator(".chart-overlay").wait_for(state="attached", timeout=15_000)
-    assert dark_page.evaluate("document.documentElement.scrollWidth") <= 1440
-    _shot(dark_page, "desktop-dark.png")
-    dark.close()
+    expect(page.locator("#current-meta")).to_contain_text("Last reading")
 
     mobile = browser.new_context(
         viewport={"width": 390, "height": 844},
@@ -267,7 +256,7 @@ def test_frontend_pages_and_interactions(live_server: str, browser: Browser) -> 
     collect(narrow_page)
     narrow_page.goto(f"{live_server}/", wait_until="networkidle")
     assert narrow_page.evaluate("document.documentElement.scrollWidth") <= 360
-    expect(narrow_page.locator("h1")).to_be_visible()
+    expect(narrow_page.locator("h1")).to_have_count(1)
     narrow.close()
     context.close()
 

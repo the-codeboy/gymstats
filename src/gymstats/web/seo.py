@@ -77,7 +77,6 @@ MONTHS = {
 NAV = {
     "en": {
         "site": "Site",
-        "about": "About",
         "week": "Week",
         "previous_day": "Previous day",
         "next_day": "Next day",
@@ -87,7 +86,6 @@ NAV = {
     },
     "de": {
         "site": "Seite",
-        "about": "Über",
         "week": "Woche",
         "previous_day": "Vorheriger Tag",
         "next_day": "Nächster Tag",
@@ -143,22 +141,6 @@ def _time_only(value: Any) -> str | None:
         if len(text) >= 16 and text[10] in {"T", " "}:
             return text[11:16]
         return text
-
-
-def _week_label(start: date, end: date, lang: str) -> str:
-    start_month = MONTHS[lang][start.month - 1]
-    end_month = MONTHS[lang][end.month - 1]
-    if lang == "de":
-        if start.year == end.year and start.month == end.month:
-            return f"{start.day}.–{end.day}. {start_month} {start.year}"
-        if start.year == end.year:
-            return f"{start.day}. {start_month} – {end.day}. {end_month} {start.year}"
-        return f"{start.day}. {start_month} {start.year} – {end.day}. {end_month} {end.year}"
-    if start.year == end.year and start.month == end.month:
-        return f"{start.day}–{end.day} {start_month} {start.year}"
-    if start.year == end.year:
-        return f"{start.day} {start_month} – {end.day} {end_month} {start.year}"
-    return f"{start.day} {start_month} {start.year} – {end.day} {end_month} {end.year}"
 
 
 def _open_hours(day: date) -> tuple[int, int]:
@@ -353,8 +335,6 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         and _num(window.get("end")) is not None
         and float(window["start"]) <= now_value <= float(window["end"])
     )
-    week_start = date.fromisoformat(payload["week"]["start"])
-    week_end = date.fromisoformat(payload["week"]["end"])
     nav = NAV[lang]
     reading = _reading(lang, payload, best=forecast_summary or {}, stats=stats)
 
@@ -437,7 +417,7 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
     if lang == "de":
         data_text = (
             "Gymstats liest die öffentliche Auslastungsanzeige des Hochschulsports der RWTH Aachen "
-            "und speichert Änderungen. Das Projekt ist unabhängig und kein offizielles Angebot der RWTH."
+            "und speichert Änderungen."
         )
         opening_text = (
             "Montag bis Freitag 07:00–23:00 Uhr, am Wochenende 10:00–22:00 Uhr. "
@@ -466,7 +446,7 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
     else:
         data_text = (
             "Gymstats reads the public occupancy display of the RWTH Aachen Hochschulsport and stores "
-            "changes. It is an independent project, not an official RWTH service."
+            "changes."
         )
         opening_text = (
             "Monday to Friday 07:00–23:00, weekends 10:00–22:00. "
@@ -613,7 +593,6 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "is_today": is_today,
         "is_future": is_future,
         "forecast_meta": meta,
-        "week_label": _week_label(week_start, week_end, lang),
         "today_label": "heute" if lang == "de" else "today",
         "chart_heading": "Der Tag im Detail" if lang == "de" else "The day in detail",
         "chart_desc": chart_desc,
@@ -621,10 +600,6 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "legend_forecast": "Prognose" if lang == "de" else "Forecast",
         "empty_chart": "Keine Messwerte für diesen Tag." if lang == "de" else "No readings for this day.",
         "no_js": no_js,
-        "about_title": "Über die Daten" if lang == "de" else "About the data",
-        "source_heading": "Quelle" if lang == "de" else "Source",
-        "forecast_heading": "Prognose" if lang == "de" else "Forecast",
-        "hours_heading": "Öffnungszeiten" if lang == "de" else "Opening hours",
         "faq_title": "Fragen" if lang == "de" else "Questions",
         "faq": faq,
         "source_label": "Hochschulsport-Auslastung" if lang == "de" else "Hochschulsport occupancy",
@@ -644,7 +619,6 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "next_week_label": nav["next_day"],
         "lang_switch": nav["switch"],
         "lang_switch_lang": nav["switch_lang"],
-        "about_nav": nav["about"],
         "site_nav": nav["site"],
     }
 

@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 import time
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -18,7 +19,9 @@ from .. import db
 from ..config import Settings
 from ..features import build_context, build_prediction_frame
 from .baseline import baseline_predictions
-from .model import ModelBundle
+
+if TYPE_CHECKING:
+    from .model import ModelBundle
 
 log = logging.getLogger(__name__)
 
@@ -73,11 +76,21 @@ class ForecastService:
         self._bundle: ModelBundle | None = None
         self._bundle_mtime: float | None = None
         self._lock = threading.RLock()
+        self._reload_lock = threading.Lock()
 
     @property
     def model_version(self) -> str:
-        self._maybe_reload()
-        return self._bundle.version if self._bundle is not None else "baseline"
+        """Cheap version for cache validation.
+
+        Reading the metadata file avoids importing scikit-learn on the request
+        path; the background warm-up owns the expensive model load.
+        """
+        if self._bundle is not None:
+            return self._bundle.version
+        try:
+            return str(json.loads(self.model_path.with_suffix(".json").read_text())["version"])
+        except Exception:
+            return "baseline"
 
     def _maybe_reload(self) -> ModelBundle | None:
         if not self.model_path.exists():
@@ -85,8 +98,14 @@ class ForecastService:
             self._bundle_mtime = None
             return None
         mtime = self.model_path.stat().st_mtime
-        if self._bundle is None or mtime != self._bundle_mtime:
+        with self._reload_lock:
+            if self._bundle is not None and mtime == self._bundle_mtime:
+                return self._bundle
             try:
+                # Importing the sklearn-backed model here keeps it off the web
+                # server's startup path; the warm-up thread loads it concurrently.
+                from .model import ModelBundle
+
                 self._bundle = ModelBundle.load(self.model_path)
                 self._bundle_mtime = mtime
                 log.info("loaded forecast model %s", self._bundle.version)

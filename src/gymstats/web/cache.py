@@ -131,7 +131,7 @@ class ForecastCache:
         self.cold_wait = (
             float(cold_wait)
             if cold_wait is not None
-            else float(getattr(settings, "forecast_cold_wait_seconds", 1.5))
+            else float(getattr(settings, "forecast_cold_wait_seconds", 0.35))
         )
         self.retry_cooldown = float(retry_cooldown)
         self._monotonic = monotonic or time.monotonic

@@ -54,7 +54,7 @@ class Settings:
     forecast_active_seconds: int = 300
     forecast_idle_seconds: int = 3600
     forecast_night_seconds: int = 6 * 3600
-    forecast_cold_wait_seconds: float = 1.5
+    forecast_cold_wait_seconds: float = 0.35
     forecast_scheduler_interval: float = 30.0
     day_start_hour: int = 6
     day_end_hour: int = 23
@@ -108,7 +108,7 @@ def load_settings() -> Settings:
         forecast_active_seconds=_env_int("GYMSTATS_FORECAST_ACTIVE_SECONDS", 300),
         forecast_idle_seconds=_env_int("GYMSTATS_FORECAST_IDLE_SECONDS", 3600),
         forecast_night_seconds=_env_int("GYMSTATS_FORECAST_NIGHT_SECONDS", 6 * 3600),
-        forecast_cold_wait_seconds=float(os.getenv("GYMSTATS_FORECAST_COLD_WAIT_SECONDS", "1.5")),
+        forecast_cold_wait_seconds=float(os.getenv("GYMSTATS_FORECAST_COLD_WAIT_SECONDS", "0.35")),
         forecast_scheduler_interval=float(os.getenv("GYMSTATS_SCHEDULER_INTERVAL_SECONDS", "30")),
         day_start_hour=_env_int("GYMSTATS_DAY_START_HOUR", 6),
         day_end_hour=_env_int("GYMSTATS_DAY_END_HOUR", 23),

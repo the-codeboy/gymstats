@@ -166,25 +166,6 @@
     setText("current-meta", view.meta);
   }
 
-  function updateLiveTag(data) {
-    const line = document.querySelector(".date-line");
-    if (!line) return;
-    let tag = line.querySelector(".live-tag");
-    const shouldShow = Boolean(data.is_today && data.current);
-    if (shouldShow && reading) {
-      reading.setAttribute("aria-live", "polite");
-      reading.setAttribute("aria-atomic", "true");
-    }
-    if (shouldShow && !tag) {
-      tag = document.createElement("span");
-      tag.className = "live-tag";
-      tag.textContent = "Live";
-      line.appendChild(tag);
-    } else if (!shouldShow && tag) {
-      tag.remove();
-    }
-  }
-
   function updateStats(data) {
     const stats = data.stats || {};
     const forecast = forecastSummary(data);
@@ -583,7 +564,6 @@
   function update(data) {
     if (!data || data.date !== payload.date) return;
     payload = data;
-    updateLiveTag(data);
     updateReading(data);
     updateStats(data);
     updateVisit(data);

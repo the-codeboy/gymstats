@@ -6,9 +6,8 @@
   <title>{{ copy.title }}</title>
   <meta name="description" content="{{ copy.description }}">
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
-  <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#ecece8" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#171915" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#ffffff">
   <link rel="canonical" href="{{ canonical }}">
   <link rel="alternate" hreflang="en" href="{{ site_url }}/">
   <link rel="alternate" hreflang="de" href="{{ site_url }}/de/">
@@ -46,41 +45,10 @@
 <body>
   <a class="skip-link" href="#main">{{ copy.skip_link }}</a>
 
-  <header class="site-header">
-    <a class="wordmark" href="{{ '/de/' if lang == 'de' else '/' }}">Gymstats<span class="wordmark-mark" aria-hidden="true"></span></a>
-    <p class="site-context">{{ copy.site_context }}</p>
-    <nav class="site-nav" aria-label="{{ copy.site_nav }}">
-      <a href="#about">{{ copy.about_nav }}</a>
-      <a href="{{ '/de/' if lang == 'en' else '/' }}{% if not payload.is_today %}?date={{ payload.date }}{% endif %}" lang="{{ copy.lang_switch_lang }}" hreflang="{{ copy.lang_switch_lang }}">{{ copy.lang_switch }}</a>
-    </nav>
-  </header>
-
   <main id="main">
-    <section class="intro" aria-labelledby="page-title">
-      <p class="date-line">
-        <span>{{ copy.pretty_date }}</span>
-        {% if payload.is_today and payload.current %}<span class="live-tag">Live</span>{% endif %}
-      </p>
-      <div class="intro-grid">
-        <div class="intro-copy">
-          <h1 id="page-title">{{ copy.h1 }}</h1>
-          <p class="lede">{{ copy.lede }}</p>
-        </div>
-        <div class="reading is-{{ copy.reading_kind }}"{% if payload.is_today %} aria-live="polite" aria-atomic="true"{% endif %}>
-          <p class="reading-figure">
-            <span class="reading-number" id="current-count">{{ copy.reading_value }}</span>
-            <span class="reading-unit" id="current-unit">{{ copy.reading_unit }}</span>
-          </p>
-          <p class="reading-meta" id="current-meta">{{ copy.reading_meta }}</p>
-        </div>
-      </div>
-    </section>
-
+    <h1 class="visually-hidden">{{ copy.h1 }}</h1>
     <section class="day-section" id="day" aria-labelledby="day-title">
-      <div class="section-head">
-        <h2 id="day-title">{{ copy.chart_heading }}</h2>
-        <p class="week-label">{{ copy.week_label }}</p>
-      </div>
+      <h2 class="visually-hidden" id="day-title">{{ copy.chart_heading }}</h2>
 
       <nav class="week" aria-label="{{ copy.week_nav_label }}">
         {% if payload.week.can_prev %}
@@ -115,7 +83,7 @@
 
       <figure class="chart-figure" id="chart">
         <div class="chart-plot">
-          <svg id="chart-svg" viewBox="0 0 1000 340" role="img" tabindex="0" preserveAspectRatio="xMidYMid meet" aria-label="{{ copy.chart_heading }}: {{ copy.pretty_date }}" aria-describedby="chart-desc"></svg>
+          <svg id="chart-svg" viewBox="0 0 1000 320" role="img" tabindex="0" preserveAspectRatio="xMidYMid meet" aria-label="{{ copy.chart_heading }}: {{ copy.pretty_date }}" aria-describedby="chart-desc"></svg>
           <div class="chart-tooltip" id="chart-tooltip" hidden></div>
         </div>
         <p id="chart-desc" class="visually-hidden">{{ copy.chart_desc }}</p>
@@ -131,23 +99,21 @@
         <noscript><p class="chart-noscript">{{ copy.no_js }}</p></noscript>
       </figure>
 
-      <p class="visit-line" id="visit-line"{% if not copy.visit_visible %} hidden{% endif %}><strong>{{ copy.visit_label }}</strong> <span id="visit-text">{{ copy.visit_text }}</span></p>
+      <div class="summary">
+        <div class="reading is-{{ copy.reading_kind }}"{% if payload.is_today %} aria-live="polite" aria-atomic="true"{% endif %}>
+          <p class="reading-figure">
+            <span class="reading-number" id="current-count">{{ copy.reading_value }}</span>
+            <span class="reading-unit" id="current-unit">{{ copy.reading_unit }}</span>
+          </p>
+          <p class="reading-meta" id="current-meta">{{ copy.reading_meta }}</p>
+        </div>
+        <p class="visit-line" id="visit-line"{% if not copy.visit_visible %} hidden{% endif %}><strong>{{ copy.visit_label }}</strong> <span id="visit-text">{{ copy.visit_text }}</span></p>
+      </div>
 
       <dl class="stats">
         <div><dt>{{ copy.peak_label }}</dt><dd id="stat-peak">{{ copy.peak_value }}</dd></div>
         <div><dt>{{ copy.low_label }}</dt><dd id="stat-low">{{ copy.low_value }}</dd></div>
       </dl>
-    </section>
-
-    <section class="section" id="about" aria-labelledby="about-title">
-      <div class="section-grid">
-        <h2 id="about-title">{{ copy.about_title }}</h2>
-        <dl class="facts section-body">
-          <div><dt>{{ copy.source_heading }}</dt><dd>{{ copy.data_text }}</dd></div>
-          <div><dt>{{ copy.forecast_heading }}</dt><dd>{{ copy.method }}</dd></div>
-          <div><dt>{{ copy.hours_heading }}</dt><dd>{{ copy.opening_text }}</dd></div>
-        </dl>
-      </div>
     </section>
 
     <section class="section" id="questions" aria-labelledby="faq-title">
@@ -174,6 +140,7 @@
       <a href="{{ source_url }}" rel="noopener noreferrer">{{ copy.source_label }}</a>
       <a href="{{ gym_url }}" rel="noopener noreferrer">{{ copy.gym_label }}</a>
       <a href="https://github.com/the-codeboy/gymstats" rel="noopener noreferrer">{{ copy.github_label }}</a>
+      <a href="{{ '/de/' if lang == 'en' else '/' }}{% if not payload.is_today %}?date={{ payload.date }}{% endif %}" hreflang="{{ copy.lang_switch_lang }}">{{ copy.lang_switch }}</a>
     </nav>
   </footer>
 

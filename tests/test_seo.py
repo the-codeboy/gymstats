@@ -277,7 +277,7 @@ def test_social_and_icon_assets_exist() -> None:
         with Image.open(static / name) as image:
             assert image.width == image.height
     svg = (static / "favicon.svg").read_text(encoding="utf-8")
-    assert "#f0c400" in svg
+    assert "#2c6e49" in svg
     assert "<title>Gymstats</title>" in svg
 
 

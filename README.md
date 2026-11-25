@@ -21,8 +21,8 @@ rest of the day.
   model (P10/P50/P90) using recent observations, weekly seasonality, RWTH term
   dates, NRW holidays and Open-Meteo weather. The page shows the median curve;
   calibrated quantiles are kept for evaluation, not as a chart band.
-- **A calmer site.** A noticeboard-like layout on concrete-grey paper, Archivo
-  display type and one safety-yellow marker. Server-rendered content, a
+- **A calmer site.** A chart-first layout on a plain white background with
+  Archivo display type and a single black accent. Server-rendered content, a
   hand-drawn SVG chart, no CDN, proper semantics, JSON-LD, canonical/hreflang,
   sitemap and robots. Verified with Playwright (297 checks) and Lighthouse:
   mobile 99/100/100/100 (performance/accessibility/best-practices/SEO),
@@ -63,9 +63,9 @@ uv run gymstats weather --backfill
 uv run gymstats train --days 730
 
 # Run the site
-uv run gymstats-web            # http://127.0.0.1:8081
+./scripts/serve.sh             # binds 0.0.0.0:8081 by default
 # or
-uv run gymstats serve
+uv run gymstats-web
 ```
 
 The legacy `people_at_the_gym.db` is read as-is. The scraper only appends when
