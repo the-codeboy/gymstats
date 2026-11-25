@@ -619,6 +619,9 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "next_week_label": nav["next_day"],
         "lang_switch": nav["switch"],
         "lang_switch_lang": nav["switch_lang"],
+        "theme_dark": "Dunkel" if lang == "de" else "Dark",
+        "theme_light": "Hell" if lang == "de" else "Light",
+        "theme_toggle": "Dunkelmodus umschalten" if lang == "de" else "Toggle dark mode",
         "site_nav": nav["site"],
     }
 

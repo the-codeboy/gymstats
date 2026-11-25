@@ -77,6 +77,8 @@ def _check_page(page: Page, url: str, shot: str, *, mobile: bool = False) -> Non
         assert current <= previous + 1, levels
     assert page.locator("main").count() == 1
     assert page.locator("footer.site-footer").count() == 1
+    assert page.locator(".utility-bar").count() == 1
+    assert page.locator("#theme-toggle").is_visible()
     assert page.locator(".skip-link").count() == 1
     assert page.locator("svg#chart-svg").get_attribute("role") == "img"
     assert page.locator("svg#chart-svg").get_attribute("tabindex") == "0"
@@ -199,6 +201,13 @@ def test_frontend_pages_and_interactions(live_server: str, browser: Browser) -> 
     page = context.new_page()
     collect(page)
     _check_page(page, f"{live_server}/", "desktop-today.png")
+    theme = page.locator("#theme-toggle")
+    before_theme = page.evaluate("document.documentElement.dataset.theme")
+    theme.click()
+    after_theme = page.evaluate("document.documentElement.dataset.theme")
+    assert after_theme != before_theme
+    assert after_theme in {"light", "dark"}
+    theme.click()
     _shot(page, "desktop-today-full.png", full_page=True)
     _check_page(page, f"{live_server}/de/", "desktop-de.png")
     _check_page(page, f"{live_server}/?date={past}", "desktop-past.png")

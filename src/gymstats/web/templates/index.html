@@ -7,7 +7,7 @@
   <meta name="description" content="{{ copy.description }}">
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
   <meta name="color-scheme" content="light">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#ffffff" id="theme-color">
   <link rel="canonical" href="{{ canonical }}">
   <link rel="alternate" hreflang="en" href="{{ site_url }}/">
   <link rel="alternate" hreflang="de" href="{{ site_url }}/de/">
@@ -35,6 +35,7 @@
   <meta name="twitter:image" content="{{ og_image }}">
   <meta name="twitter:image:alt" content="{{ copy.h1 }} — {{ copy.pretty_date }}">
 
+  <script src="/static/theme-init.js?v={{ asset_version }}"></script>
   <link rel="preload" href="/static/fonts/archivo-latin.woff2?v={{ asset_version }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
   <script defer src="/static/app.js?v={{ asset_version }}"></script>
@@ -44,6 +45,11 @@
 </head>
 <body>
   <a class="skip-link" href="#main">{{ copy.skip_link }}</a>
+
+  <nav class="utility-bar" aria-label="{{ copy.site_nav }}">
+    <a href="{{ '/de/' if lang == 'en' else '/' }}{% if not payload.is_today %}?date={{ payload.date }}{% endif %}" hreflang="{{ copy.lang_switch_lang }}" lang="{{ copy.lang_switch_lang }}">{{ copy.lang_switch }}</a>
+    <button class="theme-switch" id="theme-toggle" type="button" aria-label="{{ copy.theme_toggle }}" data-dark-label="{{ copy.theme_dark }}" data-light-label="{{ copy.theme_light }}" data-toggle-label="{{ copy.theme_toggle }}">{{ copy.theme_dark }}</button>
+  </nav>
 
   <main id="main">
     <h1 class="visually-hidden">{{ copy.h1 }}</h1>
@@ -140,7 +146,6 @@
       <a href="{{ source_url }}" rel="noopener noreferrer">{{ copy.source_label }}</a>
       <a href="{{ gym_url }}" rel="noopener noreferrer">{{ copy.gym_label }}</a>
       <a href="https://github.com/the-codeboy/gymstats" rel="noopener noreferrer">{{ copy.github_label }}</a>
-      <a href="{{ '/de/' if lang == 'en' else '/' }}{% if not payload.is_today %}?date={{ payload.date }}{% endif %}" hreflang="{{ copy.lang_switch_lang }}">{{ copy.lang_switch }}</a>
     </nav>
   </footer>
 

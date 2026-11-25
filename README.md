@@ -21,11 +21,11 @@ rest of the day.
   model (P10/P50/P90) using recent observations, weekly seasonality, RWTH term
   dates, NRW holidays and Open-Meteo weather. The page shows the median curve;
   calibrated quantiles are kept for evaluation, not as a chart band.
-- **A calmer site.** A chart-first layout on a plain white background with
-  Archivo display type and one restrained green accent. Server-rendered
-  content, a hand-drawn SVG chart, no CDN, proper semantics, JSON-LD,
-  canonical/hreflang, sitemap and robots. Verified with Playwright and
-  Lighthouse: mobile 98/100/100/100
+- **A calmer site.** A chart-first layout with light and dark themes, a small
+  language/theme switch at the top, Archivo display type and one restrained
+  green accent. Server-rendered content, a hand-drawn SVG chart, no CDN, proper
+  semantics, JSON-LD, canonical/hreflang, sitemap and robots. Verified with
+  Playwright and Lighthouse: mobile 98/100/100/100
   (performance/accessibility/best-practices/SEO), desktop 100/100/100/100.
 - **Maintainable data.** A proper `uv` project, indexed SQLite queries, weather
   sync, a low-priority retrainer and a scraper that is safe to run as a service.
