@@ -68,7 +68,7 @@ def load_series(
             last_day=date.today(),
         )
     first = raw.index.min().normalize()
-    last = raw.index.max().normalize() + pd.Timedelta(days=1)
+    last = raw.index.max().normalize() + timedelta(days=1)
     grid = pd.date_range(first, last, freq=f"{BIN_MINUTES}min", inclusive="left")
     raw = raw.reindex(grid)
     filled = raw.interpolate(limit=3, limit_area="inside")  # up to 15 minutes
@@ -86,7 +86,7 @@ def load_series(
         target=target,
         target_filled=target_filled,
         first_day=first.date(),
-        last_day=(last - pd.Timedelta(days=1)).date(),
+        last_day=(last - timedelta(days=1)).date(),
     )
 
 

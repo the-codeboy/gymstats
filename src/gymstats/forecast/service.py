@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import pandas as pd
 
 from .. import data as gym_data
 from .. import db
@@ -121,7 +120,15 @@ class ForecastService:
             # keeps ten weeks, which is enough for the supported future window.
             first_day = target_day - timedelta(days=63)
             last_day = max(target_day, today)
-            context = build_context(self.settings, gym, first_day, last_day, now=local_now)
+            profile_days = {target_day, local_now.date()}
+            context = build_context(
+                self.settings,
+                gym,
+                first_day,
+                last_day,
+                now=local_now,
+                profile_days=profile_days,
+            )
             frame = build_prediction_frame(context, target_day, local_now)
             if frame.empty:
                 return self._payload([], target_day, local_now, bundle, "empty")
