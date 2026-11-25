@@ -44,7 +44,8 @@ sudo apt-get install tesseract-ocr
 
 ```bash
 uv sync
-cp .env.example .env          # optional; all settings also work as env vars
+# The defaults work from the repository root; see .env.example for deployment
+# overrides. The app reads environment variables, not a .env file.
 
 # One reading (creates the DB/indexes on first run)
 uv run gymstats scrape --once
@@ -134,8 +135,11 @@ All settings are environment variables; see `.env.example`.
   scheduler refreshes at most once per hour when idle, or every five minutes
   if a request arrived in the last five minutes. At night the TTL is six hours.
 - ETag + `304` and gzip keep repeat requests small; static assets are
-  fingerprinted with `?v=`.
-- Warm and cold response times are printed by `scripts/benchmark.py`.
+  fingerprinted with `?v=` and served with a long-lived immutable cache.
+- Warm `/api/day` measures ~6–10 ms p50 and ~9–15 ms p95 on the development
+  machine with the full 618k-row database and a 7.7 MB model. A cold page is
+  bounded by a short wait and filled by the background refresh.
+  `scripts/benchmark.py` reproduces the numbers.
 
 ## Deployment
 
