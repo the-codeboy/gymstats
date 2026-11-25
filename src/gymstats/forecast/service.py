@@ -11,11 +11,10 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import pandas as pd
 
+from .. import calendar as rwth_calendar
 from .. import data as gym_data
 from .. import db
-from .. import calendar as rwth_calendar
 from ..config import Settings
 from ..features import build_context, build_prediction_frame
 from .baseline import baseline_predictions
@@ -118,11 +117,18 @@ class ForecastService:
             gym = self.series_store.get(local_now)
             if gym.raw.empty:
                 return None
-            # Profiles need eight weeks before the target day.  The series store
-            # keeps ten weeks, which is enough for the supported future window.
-            first_day = target_day - timedelta(days=63)
-            last_day = max(target_day, today)
-            context = build_context(self.settings, gym, first_day, last_day, now=local_now)
+            # Only the target day's feature rows are needed for prediction;
+            # lags and baseline come from the recent series directly.  A
+            # compact context keeps inference well below a second.
+            profile_days = {target_day, local_now.date()}
+            context = build_context(
+                self.settings,
+                gym,
+                target_day,
+                target_day,
+                now=local_now,
+                profile_days=profile_days,
+            )
             frame = build_prediction_frame(context, target_day, local_now)
             if frame.empty:
                 return self._payload([], target_day, local_now, bundle, "empty")

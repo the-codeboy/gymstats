@@ -8,7 +8,7 @@ are curated because they are not statutory holidays.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from functools import lru_cache
 
 import numpy as np
@@ -51,6 +51,19 @@ PENTECOST_WEEKS: tuple[tuple[date, date], ...] = (
     (date(2025, 6, 10), date(2025, 6, 13)),
     (date(2026, 5, 25), date(2026, 5, 29)),
     (date(2027, 5, 18), date(2027, 5, 21)),
+)
+
+# Approximate exam windows.  RWTH does not publish a central exam calendar;
+# written exams run in the weeks after the lecture period.  These windows are
+# deliberately coarse and are only model features, never hard closures.
+EXAM_WINDOWS: tuple[tuple[date, date], ...] = (
+    (date(2024, 7, 22), date(2024, 8, 30)),
+    (date(2025, 2, 3), date(2025, 3, 14)),
+    (date(2025, 7, 21), date(2025, 8, 29)),
+    (date(2026, 2, 9), date(2026, 3, 20)),
+    (date(2026, 7, 27), date(2026, 9, 4)),
+    (date(2027, 2, 8), date(2027, 3, 19)),
+    (date(2027, 7, 19), date(2027, 8, 27)),
 )
 
 # Days on which the RWTH GYM was / will be closed.  Dates are from the official
@@ -109,17 +122,14 @@ def semester_for(d: date) -> Semester | None:
 
 
 def exam_phase(d: date) -> int:
+    """0 = normal, 1 = last two lecture weeks, 2 = post-lecture exam window."""
+    if _in_ranges(d, EXAM_WINDOWS):
+        return 2
     semester = semester_for(d)
     if semester is not None:
         days_to_end = (semester.end - d).days
-        if 0 <= days_to_end <= 18:
+        if 0 <= days_to_end <= 13:
             return 1
-        return 0
-    # Rough post-lecture exam window: the three weeks after a lecture period.
-    for semester in SEMESTERS:
-        gap = (d - semester.end).days
-        if 1 <= gap <= 21:
-            return 2
     return 0
 
 
@@ -163,6 +173,10 @@ def _daily_flags(d: date, holiday_key: frozenset[date]) -> dict[str, float]:
         days_from_start = -1.0
         days_to_end = -1.0
         lecture_week = 0.0
+    past_ends = [s.end for s in SEMESTERS if s.end < d]
+    future_starts = [s.start for s in SEMESTERS if s.start > d]
+    days_since_end = float((d - max(past_ends)).days) if past_ends and not in_lecture else -1.0
+    days_to_next = float((min(future_starts) - d).days) if future_starts and not in_lecture else -1.0
     prev_holiday = (d - timedelta(days=1)) in holiday_key
     next_holiday = (d + timedelta(days=1)) in holiday_key
     return {
@@ -170,13 +184,16 @@ def _daily_flags(d: date, holiday_key: frozenset[date]) -> dict[str, float]:
         "lecture_week": lecture_week,
         "days_from_lecture_start": float(days_from_start),
         "days_to_lecture_end": float(days_to_end),
+        "days_since_lecture_end": days_since_end,
+        "days_to_next_lecture": days_to_next,
         "exam_phase": float(exam_phase(d)),
+        "exam_window": float(_in_ranges(d, EXAM_WINDOWS)),
         "semester_break": float(not in_lecture),
         "christmas_break": float(_in_ranges(d, CHRISTMAS_BREAKS)),
         "pentecost_week": float(_in_ranges(d, PENTECOST_WEEKS)),
         "public_holiday": float(d in holiday_key),
-        "day_before_holiday": float(prev_holiday),
-        "day_after_holiday": float(next_holiday),
+        "day_before_holiday": float(next_holiday),
+        "day_after_holiday": float(prev_holiday),
         "bridge_day": float(bridge_day(d, holiday_key)),
         "carnival": float(carnival_window(d)),
         "new_year_week": float(new_year_window(d)),

@@ -1,0 +1,1 @@
+"""Gymstats test suite."""
