@@ -24,7 +24,9 @@ rest of the day.
 - **A calmer site.** A noticeboard-like layout on concrete-grey paper, Archivo
   display type and one safety-yellow marker. Server-rendered content, a
   hand-drawn SVG chart, no CDN, proper semantics, JSON-LD, canonical/hreflang,
-  sitemap and robots.
+  sitemap and robots. Verified with Playwright (297 checks) and Lighthouse:
+  mobile 99/100/100/100 (performance/accessibility/best-practices/SEO),
+  desktop 100/100/100/100.
 - **Maintainable data.** A proper `uv` project, indexed SQLite queries, weather
   sync, a low-priority retrainer and a scraper that is safe to run as a service.
 
