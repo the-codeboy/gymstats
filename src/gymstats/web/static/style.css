@@ -16,6 +16,7 @@
   --line-strong: #6d756d;
   --accent: #195c37;
   --accent-soft: #e7f1ea;
+  --forecast: #7b837c;
   --max: 1080px;
   --pad: clamp(16px, 4vw, 40px);
   --sans: "Archivo", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
@@ -32,6 +33,7 @@ html[data-theme="dark"] {
   --line-strong: #7d887c;
   --accent: #70d99a;
   --accent-soft: #1a2a20;
+  --forecast: #9aa89b;
 }
 
 *,
@@ -128,9 +130,10 @@ h3 {
 
 .utility-bar {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
-  gap: 18px;
+  gap: 8px 18px;
   max-width: var(--max);
   margin: 0 auto;
   padding: 14px var(--pad) 0;
@@ -145,6 +148,11 @@ h3 {
 .utility-bar a:hover {
   color: var(--ink);
   text-decoration: underline;
+}
+
+.utility-bar .today-jump {
+  color: var(--ink);
+  font-weight: 650;
 }
 
 .theme-switch {
@@ -178,23 +186,13 @@ main {
   padding-top: 0;
 }
 
-.summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px 32px;
-  margin-top: 26px;
-  padding: 18px 0;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-}
-
 .reading {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 14px;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
 }
 
 .reading-figure {
@@ -219,34 +217,8 @@ main {
   line-height: 1.35;
 }
 
-.reading-meta {
-  flex-basis: 100%;
-  margin: 2px 0 0;
-  color: var(--muted);
-  font-size: 0.78rem;
-  line-height: 1.5;
-}
-
 .reading.is-none .reading-number {
   color: var(--muted);
-}
-
-.visit-line {
-  margin: 0;
-  text-align: right;
-}
-
-.visit-line strong {
-  display: block;
-  color: var(--muted);
-  font-size: 0.78rem;
-  font-weight: 500;
-}
-
-#visit-text {
-  color: var(--accent);
-  font-size: 1.05rem;
-  font-weight: 600;
 }
 
 /* Week navigation */
@@ -430,7 +402,7 @@ main {
 
 #chart-svg .forecast-path {
   fill: none;
-  stroke: #8b918c;
+  stroke: var(--forecast);
   stroke-width: 1.6;
   stroke-dasharray: 4 4;
   stroke-linecap: round;
@@ -540,7 +512,7 @@ main {
 
 .legend-forecast {
   border-top-style: dashed;
-  border-top-color: #8b918c;
+  border-top-color: var(--forecast);
 }
 
 .chart-noscript {
@@ -550,6 +522,44 @@ main {
   color: var(--muted);
   font-size: 0.85rem;
   line-height: 1.5;
+}
+
+/* Best visit windows */
+
+.best-times {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.best-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 16px 13px 0;
+}
+
+.best-slot + .best-slot {
+  padding-left: 18px;
+  border-left: 1px solid var(--line);
+}
+
+.best-slot strong {
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.best-slot span {
+  color: var(--accent);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
 }
 
 /* Stats */
@@ -580,17 +590,30 @@ main {
 }
 
 .stats dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 10px;
   margin: 4px 0 0;
-  font-size: 0.98rem;
-  font-weight: 600;
   line-height: 1.35;
   overflow-wrap: break-word;
+}
+
+.stat-time {
+  font-size: 1.15rem;
+  font-weight: 650;
+}
+
+.stat-count {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 400;
 }
 
 /* About and questions */
 
 .section {
-  padding-top: clamp(44px, 6vw, 72px);
+  padding-top: clamp(72px, 9vw, 112px);
 }
 
 .section-grid {
@@ -706,18 +729,6 @@ summary:focus-visible {
 }
 
 @media (max-width: 680px) {
-  .site-context {
-    display: none;
-  }
-
-  .summary {
-    align-items: flex-start;
-  }
-
-  .visit-line {
-    text-align: left;
-  }
-
   .site-footer {
     flex-direction: column;
   }
@@ -726,6 +737,30 @@ summary:focus-visible {
 @media (max-width: 520px) {
   .week {
     grid-template-columns: 32px minmax(0, 1fr) 32px;
+  }
+
+  .weekdays {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .weekdays li {
+    display: none;
+  }
+
+  .weekdays li:has(.day.is-selected),
+  .weekdays li:has(+ li .day.is-selected),
+  .weekdays li:has(.day.is-selected) + li {
+    display: block;
+  }
+
+  .best-times {
+    grid-template-columns: 1fr;
+  }
+
+  .best-slot + .best-slot {
+    padding-left: 0;
+    border-top: 1px solid var(--line);
+    border-left: 0;
   }
 
   .week-step,

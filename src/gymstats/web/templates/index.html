@@ -47,6 +47,7 @@
   <a class="skip-link" href="#main">{{ copy.skip_link }}</a>
 
   <nav class="utility-bar" aria-label="{{ copy.site_nav }}">
+    <a class="today-jump" href="{{ '/de/' if lang == 'de' else '/' }}">{{ copy.today_jump }}</a>
     <a href="{{ '/de/' if lang == 'en' else '/' }}{% if not payload.is_today %}?date={{ payload.date }}{% endif %}" hreflang="{{ copy.lang_switch_lang }}" lang="{{ copy.lang_switch_lang }}">{{ copy.lang_switch }}</a>
     <button class="theme-switch" id="theme-toggle" type="button" aria-label="{{ copy.theme_toggle }}" data-dark-label="{{ copy.theme_dark }}" data-light-label="{{ copy.theme_light }}" data-toggle-label="{{ copy.theme_toggle }}">{{ copy.theme_dark }}</button>
   </nav>
@@ -56,9 +57,16 @@
     <section class="day-section" id="day" aria-labelledby="day-title">
       <h2 class="visually-hidden" id="day-title">{{ copy.chart_heading }}</h2>
 
+      <div class="reading is-{{ copy.reading_kind }}"{% if payload.is_today %} aria-live="polite" aria-atomic="true"{% endif %}>
+        <p class="reading-figure">
+          <span class="reading-number" id="current-count">{{ copy.reading_value }}</span>
+          <span class="reading-unit" id="current-unit">{{ copy.reading_unit }}</span>
+        </p>
+      </div>
+
       <nav class="week" aria-label="{{ copy.week_nav_label }}">
         {% if payload.week.can_prev %}
-        <a class="week-step" href="?date={{ payload.week.prev }}#day"><span aria-hidden="true">←</span><span class="visually-hidden">{{ copy.prev_week_label }}</span></a>
+        <a class="week-step" href="?date={{ payload.week.prev }}"><span aria-hidden="true">←</span><span class="visually-hidden">{{ copy.prev_week_label }}</span></a>
         {% else %}
         <span class="week-step is-disabled" aria-hidden="true">←</span>
         {% endif %}
@@ -66,7 +74,7 @@
           {% for day in payload.week.days %}
           <li>
             {% if day.enabled %}
-            <a class="day{% if day.selected %} is-selected{% endif %}{% if day.is_today %} is-today{% endif %}" href="?date={{ day.date }}#day"{% if day.selected %} aria-current="date"{% endif %}>
+            <a class="day{% if day.selected %} is-selected{% endif %}{% if day.is_today %} is-today{% endif %}" href="?date={{ day.date }}"{% if day.selected %} aria-current="date"{% endif %}>
               <span class="day-name">{{ copy.weekdays_short[loop.index0] }}</span>
               <span class="day-number">{{ day.day }}</span>
               {% if day.is_today %}<span class="visually-hidden">{{ copy.today_label }}</span>{% endif %}
@@ -81,7 +89,7 @@
           {% endfor %}
         </ol>
         {% if payload.week.can_next %}
-        <a class="week-step" href="?date={{ payload.week.next }}#day"><span aria-hidden="true">→</span><span class="visually-hidden">{{ copy.next_week_label }}</span></a>
+        <a class="week-step" href="?date={{ payload.week.next }}"><span aria-hidden="true">→</span><span class="visually-hidden">{{ copy.next_week_label }}</span></a>
         {% else %}
         <span class="week-step is-disabled" aria-hidden="true">→</span>
         {% endif %}
@@ -105,20 +113,17 @@
         <noscript><p class="chart-noscript">{{ copy.no_js }}</p></noscript>
       </figure>
 
-      <div class="summary">
-        <div class="reading is-{{ copy.reading_kind }}"{% if payload.is_today %} aria-live="polite" aria-atomic="true"{% endif %}>
-          <p class="reading-figure">
-            <span class="reading-number" id="current-count">{{ copy.reading_value }}</span>
-            <span class="reading-unit" id="current-unit">{{ copy.reading_unit }}</span>
-          </p>
-          <p class="reading-meta" id="current-meta">{{ copy.reading_meta }}</p>
-        </div>
-        <p class="visit-line" id="visit-line"{% if not copy.visit_visible %} hidden{% endif %}><strong>{{ copy.visit_label }}</strong> <span id="visit-text">{{ copy.visit_text }}</span></p>
+      <div class="best-times" id="best-times"{% if not copy.best_visible %} hidden{% endif %}>
+        {% set windows = payload.best_windows or {} %}
+        {% for key, label in [('morning', copy.best_morning), ('noon', copy.best_noon), ('evening', copy.best_evening)] %}
+        {% set window = windows.get(key) %}
+        <p class="best-slot" id="best-{{ key }}"{% if not window %} hidden{% endif %}><strong>{{ label }}</strong><span id="best-{{ key }}-range">{{ window.get('from', '') if window else '' }}–{{ window.get('to', '') if window else '' }}</span></p>
+        {% endfor %}
       </div>
 
       <dl class="stats">
-        <div><dt>{{ copy.peak_label }}</dt><dd id="stat-peak">{{ copy.peak_value }}</dd></div>
-        <div><dt>{{ copy.low_label }}</dt><dd id="stat-low">{{ copy.low_value }}</dd></div>
+        <div><dt>{{ copy.peak_label }}</dt><dd><span class="stat-time" id="stat-peak-time">{{ copy.peak_time }}</span><span class="stat-count" id="stat-peak-count">{{ copy.peak_count }}</span></dd></div>
+        <div><dt>{{ copy.low_label }}</dt><dd><span class="stat-time" id="stat-low-time">{{ copy.low_time }}</span><span class="stat-count" id="stat-low-count">{{ copy.low_count }}</span></dd></div>
       </dl>
     </section>
 

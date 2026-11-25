@@ -167,20 +167,35 @@ def _inside_open_hours(epoch_ms: Any, day: date) -> bool:
     return start <= hour < end
 
 
+def _inside_meaningful_hours(epoch_ms: Any, day: date) -> bool:
+    moment = _local_moment(epoch_ms)
+    if moment is None:
+        return False
+    start, end = _open_hours(day)
+    hour = moment.hour + moment.minute / 60
+    return start + 1 <= hour < end - 1
+
+
 def _quietest_actual(payload: dict[str, Any], day: date) -> dict[str, Any] | None:
     best: dict[str, Any] | None = None
+    fallback: dict[str, Any] | None = None
     for entry in payload.get("actual") or []:
         epoch = entry[0] if len(entry) > 0 else None
         value = _num(entry[1]) if len(entry) > 1 else None
         if value is None or not _inside_open_hours(epoch, day):
             continue
+        moment = _local_moment(epoch)
+        candidate = {
+            "quiet_at": moment.strftime("%H:%M") if moment else "—",
+            "quiet_value": value,
+        }
+        if fallback is None or value < fallback["quiet_value"]:
+            fallback = candidate
+        if not _inside_meaningful_hours(epoch, day):
+            continue
         if best is None or value < best["quiet_value"]:
-            moment = _local_moment(epoch)
-            best = {
-                "quiet_at": moment.strftime("%H:%M") if moment else "—",
-                "quiet_value": value,
-            }
-    return best
+            best = candidate
+    return best or fallback
 
 
 def _forecast_summary(payload: dict[str, Any], day: date, is_today: bool) -> dict[str, Any] | None:
@@ -196,7 +211,12 @@ def _forecast_summary(payload: dict[str, Any], day: date, is_today: bool) -> dic
         points.append((float(epoch), p50))
     if not points:
         return None
-    quiet = min(points, key=lambda point: point[1])
+    meaningful = [
+        point
+        for point in points
+        if _inside_meaningful_hours(point[0], day)
+    ]
+    quiet = min(meaningful or points, key=lambda point: point[1])
     peak = max(points, key=lambda point: point[1])
     quiet_moment = _local_moment(quiet[0])
     peak_moment = _local_moment(peak[0])
@@ -219,7 +239,7 @@ def _reading(
     """Return the one prominent reading for the current/past/future day."""
     current = payload.get("current") or {}
     stats = (payload.get("stats") or {}) if stats is None else stats
-    best = (payload.get("best_window") or {}) if best is None else best
+    best = {} if best is None else best
     is_today = bool(payload.get("is_today"))
     is_future = bool(payload.get("is_future"))
     count = _count(payload)
@@ -310,21 +330,22 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         low_label = ("Tagestief" if is_today else "Tief") if lang == "de" else ("Lowest today" if is_today else "Lowest")
     if peak is None:
         peak_value = "—"
-    elif lang == "de":
-        peak_value = f"{peak} um {peak_at}"
+        peak_count = "—"
     else:
-        peak_value = f"{peak} at {peak_at}"
+        peak_value = f"{peak} um {peak_at}" if lang == "de" else f"{peak} at {peak_at}"
+        peak_count = f"{peak} Personen" if lang == "de" else f"{peak} people"
     if lowest is None:
         low_value = "—"
-    elif lang == "de":
-        low_value = f"{lowest} um {lowest_at}"
+        low_count = "—"
     else:
-        low_value = f"{lowest} at {lowest_at}"
+        low_value = f"{lowest} um {lowest_at}" if lang == "de" else f"{lowest} at {lowest_at}"
+        low_count = f"{lowest} Personen" if lang == "de" else f"{lowest} people"
 
-    best_window = payload.get("best_window") or {}
-    visit_visible = bool(is_today and best_window)
-    visit_label = "Beste Zeit" if lang == "de" else "Best time to go"
-    visit_text = f"{best_window.get('from')}–{best_window.get('to')}" if best_window else ""
+    best_windows = payload.get("best_windows") or {}
+    best_visible = bool(best_windows) and (is_today or is_future)
+    best_morning = "Vormittag" if lang == "de" else "Morning"
+    best_noon = "Mittag" if lang == "de" else "Midday"
+    best_evening = "Abend" if lang == "de" else "Evening"
 
     now_value = _num(payload.get("now"))
     window = payload.get("window") or {}
@@ -505,15 +526,18 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
             else "There are no readings for this day."
         )
 
-    if visit_visible:
-        if lang == "de":
-            faq_quiet = (
-                f"Das beste Zeitfenster ist {visit_text}, mit etwa {best_window.get('average')} Personen."
-            )
-        else:
-            faq_quiet = (
-                f"The best visit window is {visit_text}, with about {best_window.get('average')} people."
-            )
+    window_bits = []
+    for key, label in (("morning", best_morning), ("noon", best_noon), ("evening", best_evening)):
+        window = best_windows.get(key)
+        if window:
+            window_bits.append(f"{label} {window.get('from')}–{window.get('to')}")
+    if best_visible and window_bits:
+        joined = "; ".join(window_bits)
+        faq_quiet = (
+            f"Gute Zeiten: {joined}."
+            if lang == "de"
+            else f"Good times: {joined}."
+        )
     elif forecast_summary:
         if lang == "de":
             faq_quiet = f"Die Prognose ist um {lowest_at} mit etwa {lowest} Personen am ruhigsten."
@@ -577,11 +601,16 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "reading_kind": reading["kind"],
         "peak_label": peak_label,
         "peak_value": peak_value,
+        "peak_time": peak_at,
+        "peak_count": peak_count,
         "low_label": low_label,
         "low_value": low_value,
-        "visit_label": visit_label,
-        "visit_text": visit_text,
-        "visit_visible": visit_visible,
+        "low_time": lowest_at,
+        "low_count": low_count,
+        "best_visible": best_visible,
+        "best_morning": best_morning,
+        "best_noon": best_noon,
+        "best_evening": best_evening,
         "method": method,
         "data_text": data_text,
         "opening_text": opening_text,
@@ -594,6 +623,7 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "is_future": is_future,
         "forecast_meta": meta,
         "today_label": "heute" if lang == "de" else "today",
+        "today_jump": "Heute" if lang == "de" else "Today",
         "chart_heading": "Der Tag im Detail" if lang == "de" else "The day in detail",
         "chart_desc": chart_desc,
         "legend_observed": "Gemessen" if lang == "de" else "Observed",

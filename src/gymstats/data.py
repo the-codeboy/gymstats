@@ -196,9 +196,15 @@ def summarize_day(values: pd.Series, *, capacity: int = 200) -> dict[str, object
     day = observed.index[0].date()
     open_hour, close_hour = rwth_calendar.opening_hours_for(day)
     minutes = observed.index.hour * 60 + observed.index.minute
-    open_mask = (minutes >= open_hour * 60) & (minutes < close_hour * 60)
-    open_values = observed[open_mask]
-    quiet_source = open_values if not open_values.empty else observed
+    open_values = observed[(minutes >= open_hour * 60) & (minutes < close_hour * 60)]
+    # Opening and closing are trivially quiet; the useful low is inside the
+    # first and last hour of the day.
+    quiet_values = observed[
+        (minutes >= open_hour * 60 + 60) & (minutes < close_hour * 60 - 60)
+    ]
+    quiet_source = quiet_values if not quiet_values.empty else open_values
+    if quiet_source.empty:
+        quiet_source = observed
     quietest = quiet_source.min()
     quietest_at = quiet_source.idxmin()
     return {

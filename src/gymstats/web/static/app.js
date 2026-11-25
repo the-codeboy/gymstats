@@ -90,6 +90,15 @@
     return value >= start && value < end;
   }
 
+  function insideMeaningfulHours(epoch, dateString) {
+    const parts = fmtParts.formatToParts(new Date(epoch));
+    const hour = Number(parts.find((part) => part.type === "hour")?.value ?? "0");
+    const minute = Number(parts.find((part) => part.type === "minute")?.value ?? "0");
+    const [start, end] = openHours(dateString);
+    const value = hour + minute / 60;
+    return value >= start + 1 && value < end - 1;
+  }
+
   function forecastSummary(data) {
     const now = number(data.now);
     const points = [];
@@ -102,10 +111,13 @@
       points.push([epoch, p50]);
     }
     if (!points.length) return null;
-    let quiet = points[0];
+    const meaningful = points.filter((point) => insideMeaningfulHours(point[0], data.date));
+    let quiet = (meaningful.length ? meaningful : points)[0];
     let peak = points[0];
-    for (const point of points) {
+    for (const point of meaningful.length ? meaningful : points) {
       if (point[1] < quiet[1]) quiet = point;
+    }
+    for (const point of points) {
       if (point[1] > peak[1]) peak = point;
     }
     return {
@@ -163,7 +175,6 @@
     reading.className = `reading is-${view.kind}`;
     setText("current-count", view.value);
     setText("current-unit", view.unit);
-    setText("current-meta", view.meta);
   }
 
   function updateStats(data) {
@@ -174,24 +185,28 @@
     const peakAt = forecastOnly ? forecast.peak_at : stats.peak_at;
     const low = forecastOnly ? forecast.quiet_value : number(stats.quietest);
     const lowAt = forecastOnly ? forecast.quiet_at : stats.quietest_at;
-    setText(
-      "stat-peak",
-      peak == null ? "—" : `${valueLabel(peak)} ${strings.at} ${peakAt || "—"}`,
-    );
-    setText(
-      "stat-low",
-      low == null ? "—" : `${valueLabel(low)} ${strings.at} ${lowAt || "—"}`,
-    );
+    setText("stat-peak-time", peakAt || "—");
+    setText("stat-peak-count", peak == null ? "—" : `${valueLabel(peak)} ${lang === "de" ? "Personen" : "people"}`);
+    setText("stat-low-time", lowAt || "—");
+    setText("stat-low-count", low == null ? "—" : `${valueLabel(low)} ${lang === "de" ? "Personen" : "people"}`);
   }
 
-  function updateVisit(data) {
-    const line = document.getElementById("visit-line");
-    if (!line) return;
-    const window = data.best_window;
-    const visible = Boolean(data.is_today && window);
-    line.hidden = !visible;
-    if (!visible) return;
-    setText("visit-text", `${window.from}–${window.to}`);
+  function updateBestWindows(data) {
+    const block = document.getElementById("best-times");
+    if (!block) return;
+    const windows = data.best_windows || {};
+    let any = false;
+    for (const key of ["morning", "noon", "evening"]) {
+      const row = document.getElementById(`best-${key}`);
+      if (!row) continue;
+      const window = windows[key];
+      row.hidden = !window;
+      if (window) {
+        any = true;
+        setText(`best-${key}-range`, `${window.from}–${window.to}`);
+      }
+    }
+    block.hidden = !any;
   }
 
   let chart = null;
@@ -566,7 +581,7 @@
     payload = data;
     updateReading(data);
     updateStats(data);
-    updateVisit(data);
+    updateBestWindows(data);
     draw(data);
   }
 

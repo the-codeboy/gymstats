@@ -28,7 +28,7 @@ def make_payload(
     actual: list[list[float | None]] | None = None,
     forecast: list[list[float]] | None = None,
     stats: dict | None = None,
-    best_window: dict | None = None,
+    best_windows: dict | None = None,
     now_hour: int = 12,
 ) -> dict:
     day = date.fromisoformat(day_string)
@@ -59,13 +59,11 @@ def make_payload(
             "observed": 5,
             "coverage": 0.5,
         }
-    if best_window is None:
-        best_window = {
-            "from": "21:00",
-            "to": "22:50",
-            "average": 20,
-            "start": _ms(day, 21),
-            "end": _ms(day, 22, 50),
+    if best_windows is None:
+        best_windows = {
+            "morning": {"from": "09:00", "to": "10:00", "average": 30},
+            "noon": {"from": "12:00", "to": "13:00", "average": 40},
+            "evening": {"from": "21:00", "to": "22:00", "average": 20},
         }
     week_days = []
     for offset in range(7):
@@ -99,7 +97,7 @@ def make_payload(
         },
         "current": current,
         "stats": stats,
-        "best_window": best_window,
+        "best_windows": best_windows,
         "week": {
             "start": monday.isoformat(),
             "end": (monday + timedelta(days=6)).isoformat(),
@@ -139,8 +137,8 @@ def test_copy_today_is_specific_and_bilingual() -> None:
     assert de["reading_meta"].startswith("Letzte Messung")
     assert en["peak_label"] == "Peak today"
     assert en["low_label"] == "Lowest today"
-    assert en["visit_visible"] is True
-    assert en["visit_text"] == "21:00–22:50"
+    assert en["best_visible"] is True
+    assert en["best_morning"] == "Morning"
     assert "Tuesday, 24 November 2026" in en["pretty_date"]
 
 
@@ -154,10 +152,10 @@ def test_past_copy_uses_past_labels_and_open_hours() -> None:
     assert en["reading_value"] == "120"
     assert en["reading_unit"] == "peak headcount"
     # 06:55 is before opening; the filtered lowest reading is 07:00.
-    assert en["low_value"] == "12 at 07:00"
+    assert en["low_value"] == "80 at 12:00"
     assert de["low_label"] == "Tief"
-    assert de["low_value"] == "12 um 07:00"
-    assert en["visit_visible"] is False
+    assert de["low_value"] == "80 um 12:00"
+    assert en["best_visible"] is False
 
 
 def test_weekend_quietest_ignores_before_opening() -> None:
@@ -191,8 +189,8 @@ def test_future_copy_uses_forecast_and_filters_preopening() -> None:
     assert copy["reading_value"] == "100"
     assert copy["peak_label"] == "Forecast peak"
     assert copy["low_label"] == "Forecast low"
-    assert copy["low_value"] == "20 at 07:00"
-    assert copy["visit_visible"] is False
+    assert copy["low_value"] == "80 at 12:00"
+    assert copy["best_visible"] is True
 
 
 def test_today_without_a_reading_uses_forecast_labels() -> None:
@@ -201,8 +199,8 @@ def test_today_without_a_reading_uses_forecast_labels() -> None:
     assert copy["reading_kind"] == "forecast"
     assert copy["peak_label"] == "Forecast peak"
     assert copy["low_label"] == "Forecast low"
-    assert copy["low_value"] == "20 at 07:00"
-    assert copy["visit_visible"] is True
+    assert copy["low_value"] == "80 at 12:00"
+    assert copy["best_visible"] is True
 
 
 def test_faq_matches_structured_data_exactly() -> None:

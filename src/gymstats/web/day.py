@@ -127,7 +127,7 @@ class DayService:
                     "kind": cached.get("kind", "baseline"),
                     "origin": cached.get("origin"),
                 }
-        best_window = self._best_window(forecast, now, is_today, day)
+        best_windows = self._best_windows(forecast, now, is_today, day)
         week = self._week(day, now, first_day, last_day, horizon)
 
         latest, latest_value = db.latest_observation(self.settings.db_path)
@@ -153,7 +153,7 @@ class DayService:
             "forecast_meta": forecast_meta,
             "current": current,
             "stats": stats,
-            "best_window": best_window,
+            "best_windows": best_windows,
             "week": week,
             "range": {
                 "first": first_day.isoformat(),
@@ -167,54 +167,64 @@ class DayService:
         return payload
 
     @staticmethod
-    def _best_window(
+    def _best_windows(
         forecast: list[list[float]] | None, now: datetime, is_today: bool, day: date
-    ) -> dict[str, Any] | None:
-        if not forecast or not is_today:
-            return None
+    ) -> dict[str, dict[str, Any]]:
+        if not forecast:
+            return {}
         open_hour, close_hour = rwth_calendar.opening_hours_for(day)
-        tz = now.tzinfo
         open_min = open_hour * 60
         close_min = close_hour * 60
+        start_min = open_min + 60
+        end_min = close_min - 60
+        if end_min <= start_min:
+            return {}
+        periods = {
+            "morning": (start_min, min(12 * 60, end_min)),
+            "noon": (max(12 * 60, start_min), min(17 * 60, end_min)),
+            "evening": (max(17 * 60, start_min), end_min),
+        }
         cutoff = now.replace(tzinfo=None).timestamp() * 1000
+        tz = now.tzinfo
         points = []
         for point in forecast:
-            if point[0] <= cutoff:
+            if is_today and point[0] <= cutoff:
                 continue
             moment = datetime.fromtimestamp(point[0] / 1000, tz)
             minute = moment.hour * 60 + moment.minute
             if open_min <= minute < close_min:
-                points.append((point[0], point[2], moment))
-        if len(points) < 3:
-            return None
-        # Recommend a contiguous two-hour window with the lowest average
-        # forecast. Only fall back to a shorter window when less than two
-        # hours remain before closing.
-        best: dict[str, Any] | None = None
-        best_score = float("inf")
-        if len(points) >= 12:
-            for start in range(len(points) - 12 + 1):
-                window = points[start : start + 12]
-                score = sum(item[1] for item in window) / len(window)
-                if score < best_score:
-                    best_score = score
-                    best = {
-                        "from": window[0][2].strftime("%H:%M"),
-                        "to": window[-1][2].strftime("%H:%M"),
-                        "average": round(score),
-                        "start": window[0][0],
-                        "end": window[-1][0],
-                    }
-        else:
-            score = sum(item[1] for item in points) / len(points)
-            best = {
-                "from": points[0][2].strftime("%H:%M"),
-                "to": points[-1][2].strftime("%H:%M"),
+                points.append((point[0], point[2], minute, moment))
+        windows: dict[str, dict[str, Any]] = {}
+        for key, (low, high) in periods.items():
+            if high <= low:
+                continue
+            candidates = [item for item in points if low <= item[2] < high]
+            if len(candidates) < 3:
+                continue
+            # A one-hour window is short enough for the morning block and
+            # avoids recommending the first/last hour around opening.
+            size = 6
+            if len(candidates) < size:
+                window = candidates
+            else:
+                best_window = candidates[:size]
+                best_score = sum(item[1] for item in best_window) / size
+                for index in range(1, len(candidates) - size + 1):
+                    window = candidates[index : index + size]
+                    score = sum(item[1] for item in window) / size
+                    if score < best_score:
+                        best_score = score
+                        best_window = window
+                window = best_window
+            score = sum(item[1] for item in window) / len(window)
+            windows[key] = {
+                "from": window[0][3].strftime("%H:%M"),
+                "to": window[-1][3].strftime("%H:%M"),
                 "average": round(score),
-                "start": points[0][0],
-                "end": points[-1][0],
+                "start": window[0][0],
+                "end": window[-1][0],
             }
-        return best
+        return windows
 
     def _week(
         self,

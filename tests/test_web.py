@@ -86,7 +86,7 @@ def test_api_today_payload_contract(web) -> None:
         "forecast_meta",
         "current",
         "stats",
-        "best_window",
+        "best_windows",
         "week",
         "range",
         "updated_at",

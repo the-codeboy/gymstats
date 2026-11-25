@@ -87,10 +87,10 @@ def _check_page(page: Page, url: str, shot: str, *, mobile: bool = False) -> Non
     assert page.locator(".faq-item").count() >= 5
     assert page.locator(".faq-item p").first.is_visible()
     chart_payload = json.loads(page.locator("#initial-data").inner_text())
-    if chart_payload.get("is_today") and chart_payload.get("best_window"):
-        line = page.locator("#visit-line")
-        assert line.is_visible()
-        assert "–" in page.locator("#visit-text").inner_text()
+    if chart_payload.get("best_windows"):
+        visible_slots = page.locator(".best-slot:visible")
+        assert visible_slots.count() >= 1
+        assert "–" in visible_slots.first.inner_text()
 
     scripts = page.locator('script[type="application/ld+json"]')
     assert scripts.count() == 3
@@ -247,7 +247,7 @@ def test_frontend_pages_and_interactions(live_server: str, browser: Browser) -> 
     )
     page.evaluate("document.dispatchEvent(new Event('gymstats:refresh'))")
     expect(page.locator("#current-count")).to_have_text("77", timeout=5000)
-    expect(page.locator("#current-meta")).to_contain_text("Last reading")
+    expect(page.locator("#current-meta")).to_have_count(0)
 
     mobile = browser.new_context(
         viewport={"width": 390, "height": 844},
