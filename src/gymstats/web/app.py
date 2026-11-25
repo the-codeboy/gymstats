@@ -21,7 +21,7 @@ from .cache import ForecastCache, ForecastScheduler
 from .day import DayService
 
 log = logging.getLogger(__name__)
-ASSET_VERSION = os.getenv("GYMSTATS_ASSET_VERSION", "2")
+ASSET_VERSION = os.getenv("GYMSTATS_ASSET_VERSION", "20261125")
 
 
 def _json_safe(value: Any) -> Any:
@@ -147,7 +147,7 @@ def create_app(
     db.init_db(settings.db_path)
     app = Flask(__name__, template_folder="templates", static_folder="static")
     app.config.update(
-        SEND_FILE_MAX_AGE_DEFAULT=3600,
+        SEND_FILE_MAX_AGE_DEFAULT=31536000,
         MAX_CONTENT_LENGTH=15 * 1024 * 1024,
         COMPRESS_ALGORITHM=["br", "gzip"],
         COMPRESS_MIN_SIZE=500,
@@ -205,7 +205,7 @@ def create_app(
             alternate=alternate,
             site_url=settings.site_url,
             site_name=seo.SITE_NAME,
-            og_image=f"{settings.site_url}/static/og.png",
+            og_image=f"{settings.site_url}/static/og.png?v={ASSET_VERSION}",
             initial_json=initial_json,
             table_rows=_table_rows(payload, settings),
             asset_version=ASSET_VERSION,
@@ -292,15 +292,25 @@ def create_app(
             "description": "Live occupancy and forecasts for the RWTH GYM in Aachen.",
             "start_url": "/",
             "display": "standalone",
-            "background_color": "#f2f2ee",
-            "theme_color": "#f2f2ee",
+            "background_color": "#ecece8",
+            "theme_color": "#ecece8",
             "icons": [
                 {
                     "src": f"/static/favicon.svg?v={ASSET_VERSION}",
                     "sizes": "any",
                     "type": "image/svg+xml",
                     "purpose": "any",
-                }
+                },
+                {
+                    "src": f"/static/favicon-32.png?v={ASSET_VERSION}",
+                    "sizes": "32x32",
+                    "type": "image/png",
+                },
+                {
+                    "src": f"/static/apple-touch-icon.png?v={ASSET_VERSION}",
+                    "sizes": "180x180",
+                    "type": "image/png",
+                },
             ],
         }
         response = make_response(_dumps(data))

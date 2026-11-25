@@ -47,9 +47,11 @@ def seed_database(
                 value = 18 + (hour - 6) * 5 + day.weekday() * 2
                 rows.append((moment, value))
     if recent_reading:
-        recent = (now.replace(tzinfo=None) - timedelta(minutes=5)).replace(second=0, microsecond=0)
-        if recent.date() != today:
-            recent = now.replace(tzinfo=None).replace(second=0, microsecond=0)
+        # Make the synthetic "latest" reading deterministic even when the
+        # clock is at a seeded half-hour slot (e.g. 11:00).
+        recent = now.replace(tzinfo=None).replace(second=0, microsecond=0)
+        bin_start = recent.replace(minute=recent.minute - (recent.minute % 5))
+        rows = [row for row in rows if row[0] < bin_start]
         rows.append((recent, 77))
     db.insert_observations(settings.db_path, rows)
     return now
