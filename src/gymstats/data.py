@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 import warnings
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -18,27 +17,14 @@ from .config import Settings
 BIN_MINUTES = 5
 TRAIN_BIN_MINUTES = 10
 DAY_START = 6
-DAY_END = 24
-BINS_PER_DAY_5 = 24 * 60 // BIN_MINUTES
-BINS_PER_DAY_10 = 24 * 60 // TRAIN_BIN_MINUTES
 
 
 @dataclass(frozen=True)
 class GymSeries:
     raw: pd.Series  # 5-minute means, NaN where no observation
-    filled: pd.Series  # short gaps interpolated, 5-minute grid
     target: pd.Series  # 10-minute means used for modelling
-    target_filled: pd.Series  # short gaps interpolated, 10-minute grid
     first_day: date
     last_day: date
-
-    def slots(self, day: date, *, start_hour: int = DAY_START) -> pd.DatetimeIndex:
-        start = datetime(day.year, day.month, day.day, start_hour)
-        end = datetime(day.year, day.month, day.day) + timedelta(days=1)
-        return pd.date_range(start, end, freq=f"{TRAIN_BIN_MINUTES}min", inclusive="left")
-
-    def target_slots(self, day: date, *, start_hour: int = DAY_START) -> pd.Series:
-        return self.target.reindex(self.slots(day, start_hour=start_hour))
 
 
 def _clean_rows(rows: list[tuple[datetime, int]], capacity: int) -> pd.Series:
@@ -51,20 +37,13 @@ def _clean_rows(rows: list[tuple[datetime, int]], capacity: int) -> pd.Series:
     return series.resample(f"{BIN_MINUTES}min").mean()
 
 
-def load_series(
-    settings: Settings,
-    *,
-    start: datetime | None = None,
-    end: datetime | None = None,
-) -> GymSeries:
+def load_series(settings: Settings, *, start: datetime | None = None) -> GymSeries:
     rows = db.fetch_all_observations(settings.db_path, start=start)
     raw = _clean_rows(rows, settings.max_capacity)
     if raw.empty:
         return GymSeries(
             raw=pd.Series(dtype="float64"),
-            filled=pd.Series(dtype="float64"),
             target=pd.Series(dtype="float64"),
-            target_filled=pd.Series(dtype="float64"),
             first_day=date.today(),
             last_day=date.today(),
         )
@@ -72,20 +51,10 @@ def load_series(
     last = raw.index.max().normalize() + timedelta(days=1)
     grid = pd.date_range(first, last, freq=f"{BIN_MINUTES}min", inclusive="left")
     raw = raw.reindex(grid)
-    filled = raw.interpolate(limit=3, limit_area="inside")  # up to 15 minutes
     target = raw.resample(f"{TRAIN_BIN_MINUTES}min").mean()
-    target_filled = filled.resample(f"{TRAIN_BIN_MINUTES}min").mean().interpolate(limit=2, limit_area="inside")
-    if end is not None:
-        cutoff = datetime(end.year, end.month, end.day)
-        raw = raw.loc[:cutoff]
-        filled = filled.loc[:cutoff]
-        target = target.loc[:cutoff]
-        target_filled = target_filled.loc[:cutoff]
     return GymSeries(
         raw=raw,
-        filled=filled,
         target=target,
-        target_filled=target_filled,
         first_day=first.date(),
         last_day=(last - timedelta(days=1)).date(),
     )
@@ -100,13 +69,6 @@ def load_day(settings: Settings, day: date) -> pd.Series:
     if series.empty:
         return series
     index = pd.date_range(start, end, freq=f"{BIN_MINUTES}min", inclusive="left")
-    return series.reindex(index)
-
-
-def day_observed_slots(series: pd.Series, day: date, *, start_hour: int = DAY_START) -> pd.Series:
-    start = datetime(day.year, day.month, day.day, start_hour)
-    end = datetime(day.year, day.month, day.day) + timedelta(days=1)
-    index = pd.date_range(start, end, freq=f"{TRAIN_BIN_MINUTES}min", inclusive="left")
     return series.reindex(index)
 
 
@@ -159,28 +121,7 @@ def seasonal_profile(
     return pd.DataFrame({"q10": q10, "median": median, "q90": q90}, index=index)
 
 
-def percentile_of_current(
-    series: pd.Series,
-    day: date,
-    moment: datetime,
-    current: float,
-    *,
-    weeks: int = 8,
-) -> float | None:
-    """Percentile of ``current`` among the same weekday/time in recent weeks."""
-    slot = moment.replace(minute=(moment.minute // TRAIN_BIN_MINUTES) * TRAIN_BIN_MINUTES, second=0, microsecond=0)
-    values = []
-    for week in range(1, weeks + 1):
-        prior = slot - timedelta(days=7 * week)
-        value = series.get(prior)
-        if value is not None and np.isfinite(value):
-            values.append(float(value))
-    if len(values) < 3:
-        return None
-    return float(sum(v <= current for v in values) / len(values) * 100)
-
-
-def summarize_day(values: pd.Series, *, capacity: int = 200) -> dict[str, object]:
+def summarize_day(values: pd.Series) -> dict[str, object]:
     observed = values.dropna()
     if observed.empty:
         return {
@@ -218,36 +159,14 @@ def summarize_day(values: pd.Series, *, capacity: int = 200) -> dict[str, object
     }
 
 
-def verdict(percentile: float | None, current: float) -> str:
-    if percentile is None:
-        return "typical"
-    if current <= 1:
-        return "closed"
-    if percentile < 25:
-        return "quieter"
-    if percentile > 75:
-        return "busier"
-    return "typical"
-
-
 def track_series_path(series: pd.Series, tz: ZoneInfo | None = None) -> list[list[float | None]]:
     """Compact [epoch_ms, value] pairs with nulls preserved for chart gaps."""
-    tz = tz or ZoneInfo("Europe/Berlin")
     out: list[list[float | None]] = []
     for timestamp, value in series.items():
-        epoch = int(timestamp.replace(tzinfo=tz).timestamp() * 1000)
-        out.append([epoch, None if not np.isfinite(value) else round(float(value), 1)])
+        out.append([epoch_ms(timestamp, tz), None if not np.isfinite(value) else round(float(value), 1)])
     return out
 
 
 def epoch_ms(timestamp: datetime, tz: ZoneInfo | None = None) -> int:
     tz = tz or ZoneInfo("Europe/Berlin")
     return int(timestamp.replace(tzinfo=tz).timestamp() * 1000)
-
-
-def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    radius = 6371.0
-    dlat = math.radians(lat2 - lat1)
-    dlon = math.radians(lon2 - lon1)
-    a = math.sin(dlat / 2) ** 2 + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon / 2) ** 2
-    return 2 * radius * math.asin(math.sqrt(a))

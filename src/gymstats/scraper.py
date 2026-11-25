@@ -16,7 +16,6 @@ import io
 import json
 import logging
 import os
-import pickle
 import re
 import signal
 import tempfile
@@ -54,7 +53,6 @@ HEADERS = {
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 MAX_IMAGE_PIXELS = 4_000_000
 IMAGE_CACHE_LIMIT = 512
-IMAGE_CACHE_VERSION = 1
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -68,9 +66,7 @@ def _sha256(content: bytes) -> str:
 def _normalise_cache(cache: dict[Any, Any]) -> dict[str, int]:
     normalised: dict[str, int] = {}
     for key, value in cache.items():
-        if isinstance(key, (bytes, bytearray)):
-            key = _sha256(bytes(key))
-        elif not isinstance(key, str) or not _SHA256_RE.fullmatch(key):
+        if not isinstance(key, str) or not _SHA256_RE.fullmatch(key):
             continue
         try:
             number = int(value)
@@ -82,12 +78,7 @@ def _normalise_cache(cache: dict[Any, Any]) -> dict[str, int]:
 
 
 def load_image_cache(path: Path) -> dict[str, int]:
-    """Load the image -> OCR-result cache.
-
-    New files are JSON.  Old deployments wrote a pickle keyed by the raw image
-    bytes; those keys are converted to SHA-256 on read so there is no need to
-    invalidate the cache during an upgrade.
-    """
+    """Load the image -> OCR-result cache."""
     try:
         raw = path.read_bytes()
     except FileNotFoundError:
@@ -98,12 +89,9 @@ def load_image_cache(path: Path) -> dict[str, int]:
     if not raw.strip():
         return {}
     try:
-        if raw.lstrip().startswith(b"{"):
-            data = json.loads(raw)
-            if isinstance(data, dict) and isinstance(data.get("entries"), dict):
-                data = data["entries"]
-        else:
-            data = pickle.loads(raw)  # noqa: S301 - legacy cache written by this project
+        data = json.loads(raw)
+        if isinstance(data, dict) and isinstance(data.get("entries"), dict):
+            data = data["entries"]
     except Exception:
         log.warning("could not parse image cache %s", path, exc_info=True)
         return {}
@@ -121,11 +109,7 @@ def save_image_cache(path: Path, cache: dict[str, int]) -> None:
     entries = _normalise_cache(cache)
     if len(entries) > IMAGE_CACHE_LIMIT:
         entries = dict(list(entries.items())[-IMAGE_CACHE_LIMIT:])
-    payload = {
-        "version": IMAGE_CACHE_VERSION,
-        "algorithm": "sha256",
-        "entries": entries,
-    }
+    payload = {"entries": entries}
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
     try:
@@ -201,7 +185,7 @@ def _ocr_image(image: Image.Image) -> str:
 # --------------------------------------------------------------------- fetch
 
 
-def fetch_image(settings: Settings, *, session: Any | None = None, timeout: float = 20.0) -> bytes:
+def fetch_image(*, session: Any | None = None, timeout: float = 20.0) -> bytes:
     client = session or requests
     response = client.get(SOURCE_URL, headers=HEADERS, timeout=timeout)
     response.raise_for_status()
@@ -225,7 +209,7 @@ def fetch_count(
     session: Any | None = None,
 ) -> tuple[int, bytes]:
     """Fetch and validate one reading, using the SHA-256 image cache."""
-    content = fetcher() if fetcher is not None else fetch_image(settings, session=session)
+    content = fetcher() if fetcher is not None else fetch_image(session=session)
     content = bytes(content)
     if not content:
         raise ValueError("empty image response")

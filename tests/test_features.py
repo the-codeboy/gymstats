@@ -125,7 +125,7 @@ def test_training_frame_uses_lead_weather_not_observed(gym_context):
     # temperature encodes the lead.  Observed weather would be a leak.
     context.lead_weather = {}
     for lead in range(1, 8):
-        frame = pd.DataFrame(index=context.index)
+        frame = pd.DataFrame(index=context.full.index)
         for column in WEATHER_FEATURES:
             frame[column] = 0.0
         frame["temperature_2m"] = float(lead)

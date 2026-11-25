@@ -28,7 +28,6 @@ from . import weather as weather_data
 from .config import Settings
 
 LAG_DAYS = (1, 2, 3, 7, 14, 21, 28)
-HISTORY_DAYS = 35
 MAX_HORIZON_MIN = 7 * 24 * 60
 
 CALENDAR_FEATURES = [
@@ -135,16 +134,6 @@ FEATURE_COLUMNS = (
     + ORIGIN_FEATURES
 )
 
-GROUP_COLUMNS: dict[str, tuple[str, ...]] = {
-    "time": tuple(TIME_FEATURES),
-    "calendar": tuple(CALENDAR_FEATURES),
-    "weather": tuple(WEATHER_FEATURES),
-    "baseline": tuple(BASELINE_FEATURES),
-    "lag": tuple(LAG_FEATURES),
-    "origin": tuple(ORIGIN_FEATURES),
-}
-
-
 @dataclass(frozen=True)
 class OriginRule:
     lead_days: int
@@ -174,11 +163,7 @@ QUICK_ORIGIN_RULES: tuple[OriginRule, ...] = (
 class FeatureContext:
     settings: Settings
     gym: gym_data.GymSeries
-    index: pd.DatetimeIndex
-    calendar: pd.DataFrame
-    weather: pd.DataFrame
     profiles: dict[date, pd.DataFrame]
-    s10: pd.Series
     s10_raw: pd.Series
     full: pd.DataFrame
     weather_mode: str = "production"
@@ -286,7 +271,6 @@ def build_context(
     # Lags come from the full observation series, not from the (possibly
     # compact) target index.  Raw values only: interpolation could borrow a
     # value from after the forecast origin at a gap edge.
-    s10 = gym.target.reindex(index)
     s10_raw = gym.target
     smooth = s10_raw.rolling(2, min_periods=1).mean()
 
@@ -317,11 +301,7 @@ def build_context(
     return FeatureContext(
         settings=settings,
         gym=gym,
-        index=index,
-        calendar=calendar,
-        weather=weather,
         profiles=profiles,
-        s10=s10,
         s10_raw=s10_raw,
         full=full,
         weather_mode=weather_mode,
@@ -440,7 +420,6 @@ def _attach_weather(
     ctx: FeatureContext,
     *,
     origin: datetime,
-    target_day: date,
 ) -> pd.DataFrame:
     """Attach target-time weather that was available at ``origin``."""
     frame = frame.copy()
@@ -517,17 +496,10 @@ def mask_lags(frame: pd.DataFrame, origin: datetime) -> pd.DataFrame:
     return frame
 
 
-def _rules_for(origins: tuple[int, ...] | None, quick: bool) -> tuple[OriginRule, ...]:
-    if origins is not None:
-        return (OriginRule(0, tuple(origins), 10),)
-    return QUICK_ORIGIN_RULES if quick else FULL_ORIGIN_RULES
-
-
 def build_training_frame(
     ctx: FeatureContext,
     days: list[date],
     *,
-    origins: tuple[int, ...] | None = None,
     horizon_min: int | None = MAX_HORIZON_MIN,
     rules: tuple[OriginRule, ...] | None = None,
     quick: bool = False,
@@ -538,7 +510,7 @@ def build_training_frame(
     the model learns the full production horizon, not just the next six hours.
     """
     chunks = []
-    rules = rules or _rules_for(origins, quick)
+    rules = rules or (QUICK_ORIGIN_RULES if quick else FULL_ORIGIN_RULES)
     last_day = max(days) if days else ctx.gym.last_day
     for day in days:
         frame = ctx.day_frame(day)
@@ -560,7 +532,7 @@ def build_training_frame(
                 if rows.empty:
                     continue
                 rows = _attach_origin(rows, origin_features(ctx, day, origin), origin)
-                rows = _attach_weather(rows, ctx, origin=origin, target_day=day)
+                rows = _attach_weather(rows, ctx, origin=origin)
                 rows = mask_lags(rows, origin)
                 rows["origin"] = origin
                 rows["day"] = day
@@ -596,7 +568,7 @@ def build_prediction_frame(
         for column in WEATHER_FEATURES:
             rows[column] = ctx.full[column].reindex(rows.index) if column in ctx.full else np.nan
     else:
-        rows = _attach_weather(rows, ctx, origin=origin, target_day=target_day)
+        rows = _attach_weather(rows, ctx, origin=origin)
     rows = mask_lags(rows, origin)
     rows["origin"] = origin
     rows["day"] = target_day

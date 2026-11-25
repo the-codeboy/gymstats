@@ -14,7 +14,7 @@ how much an optimistic evaluation would overstate the result.
 
 Run with::
 
-    uv run gymstats backtest --json
+    uv run python -m gymstats.forecast.backtest --json
 
 This is intentionally not part of the web request path.
 """
@@ -123,8 +123,6 @@ def _fit_full(train: pd.DataFrame, *, quick: bool, threads: int, seed: int) -> t
 
 
 def _predict_q50(models: dict[str, Any], frame: pd.DataFrame, columns: tuple[str, ...]) -> np.ndarray:
-    from ..features import feature_matrix
-
     return models["q50"].predict(feature_matrix(frame, columns))
 
 

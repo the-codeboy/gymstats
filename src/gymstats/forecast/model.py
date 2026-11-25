@@ -139,27 +139,6 @@ def train_quantile_models(
     return models
 
 
-def train_point_model(
-    frame: pd.DataFrame,
-    *,
-    columns: tuple[str, ...] | list[str] | None = None,
-    quick: bool = False,
-    threads: int = 2,
-    seed: int = 0,
-) -> Any:
-    """Squared-error candidate used for ablations and quick comparisons."""
-    frame = frame.replace([np.inf, -np.inf], np.nan).dropna(subset=["y"])
-    tuning = _tuning(quick)
-    return _fit_one(
-        frame.dropna(subset=["y"]),
-        0.5,
-        columns=columns,
-        threads=threads,
-        seed=seed,
-        **{**tuning, "max_iter": int(tuning["max_iter"])},
-    )
-
-
 def _pinball(y: np.ndarray, prediction: np.ndarray, quantile: float) -> float:
     delta = y - prediction
     return float(np.mean(np.maximum(quantile * delta, (quantile - 1) * delta)))
@@ -315,7 +294,6 @@ def evaluate_point(frame: pd.DataFrame, prediction: np.ndarray) -> dict[str, flo
 @dataclass
 class ModelBundle:
     models: dict[str, Any]
-    maes: dict[str, float]
     metrics: dict[str, Any]
     version: str
     trained_at: str
@@ -327,7 +305,6 @@ class ModelBundle:
     torch_ensemble_weight: float | None = None
     target_mode: str = "absolute"
     training: dict[str, Any] = field(default_factory=dict)
-    _torch_runtime: Any = field(default=None, repr=False, compare=False)
 
     def __setstate__(self, state: dict[str, Any]) -> None:
         self.__dict__.update(state)
@@ -344,8 +321,6 @@ class ModelBundle:
             self.target_mode = "absolute"
         if not hasattr(self, "training"):
             self.training = {}
-        if not hasattr(self, "_torch_runtime"):
-            self._torch_runtime = None
 
     def _gbm_predict(self, frame: pd.DataFrame) -> pd.DataFrame:
         x = feature_matrix(frame, self.feature_names)
@@ -493,7 +468,6 @@ def make_bundle(
     version = datetime.now().strftime("%Y%m%dT%H%M%S")
     return ModelBundle(
         models=models,
-        maes={},
         metrics=metrics,
         version=version,
         trained_at=datetime.now().astimezone().isoformat(timespec="seconds"),

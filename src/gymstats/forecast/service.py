@@ -185,7 +185,7 @@ class ForecastService:
             points = []
             tz = self.settings.tz
             for i, timestamp in enumerate(frame.index):
-                epoch = int(timestamp.replace(tzinfo=tz).timestamp() * 1000)
+                epoch = gym_data.epoch_ms(timestamp, tz)
                 points.append(
                     [
                         epoch,

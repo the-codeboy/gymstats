@@ -69,7 +69,6 @@ class Settings:
     retrain_cpu_seconds: int = 900
     torch_device: str = "auto"
     log_level: str = "INFO"
-    admin_token: str | None = None
 
     @property
     def cache_dir(self) -> Path:
@@ -122,7 +121,6 @@ def load_settings() -> Settings:
         retrain_cpu_seconds=_env_int("GYMSTATS_RETRAIN_CPU_SECONDS", 900),
         torch_device=os.getenv("GYMSTATS_TORCH_DEVICE", "auto"),
         log_level=os.getenv("GYMSTATS_LOG_LEVEL", "INFO").upper(),
-        admin_token=os.getenv("GYMSTATS_ADMIN_TOKEN") or None,
     )
 
 

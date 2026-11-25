@@ -9,7 +9,6 @@ CUDA -> XPU (Intel iGPU) -> MPS -> CPU, with limited threads and bounded epochs.
 from __future__ import annotations
 
 import contextlib
-import copy
 import logging
 import time
 from typing import Any
@@ -253,32 +252,3 @@ def train_quantile_mlp(
     return artifact, info
 
 
-def evaluate_candidate(
-    artifact: dict[str, Any],
-    frame: pd.DataFrame,
-    feature_names: tuple[str, ...] | list[str],
-) -> dict[str, float] | None:
-    values = predict_quantiles(artifact, frame, feature_names)
-    if values is None or len(values) == 0:
-        return None
-    y = frame["y"].to_numpy(dtype=float)
-    valid = np.isfinite(y)
-    if not valid.any():
-        return None
-    q10, q50, q90 = values[:, 0], values[:, 1], values[:, 2]
-    pinball = np.mean(
-        [
-            np.mean(np.maximum(0.1 * (y[valid] - q10[valid]), -0.9 * (y[valid] - q10[valid]))),
-            np.mean(np.maximum(0.5 * (y[valid] - q50[valid]), -0.5 * (y[valid] - q50[valid]))),
-            np.mean(np.maximum(0.9 * (y[valid] - q90[valid]), -0.1 * (y[valid] - q90[valid]))),
-        ]
-    )
-    return {
-        "mae": float(np.mean(np.abs(y[valid] - q50[valid]))),
-        "pinball": float(pinball),
-        "coverage": float(np.mean((y[valid] >= q10[valid]) & (y[valid] <= q90[valid]))),
-    }
-
-
-def copy_artifact(artifact: dict[str, Any]) -> dict[str, Any]:
-    return copy.deepcopy(artifact)

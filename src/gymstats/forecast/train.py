@@ -33,7 +33,6 @@ from .. import db
 from ..config import Settings, get_settings
 from ..features import (
     CALENDAR_FEATURES,
-    FEATURE_COLUMNS,
     QUICK_ORIGIN_RULES,
     TIME_FEATURES,
     WEATHER_FEATURES,
@@ -52,9 +51,6 @@ from .model import (
     residual_target_frame,
     train_quantile_models,
 )
-
-NO_WEATHER_COLUMNS = tuple(c for c in FEATURE_COLUMNS if c not in set(WEATHER_FEATURES))
-NO_CALENDAR_COLUMNS = tuple(c for c in FEATURE_COLUMNS if c not in set(CALENDAR_FEATURES))
 
 
 def _json_safe(value: Any) -> Any:
@@ -97,8 +93,6 @@ def _ensemble_weight(
     torch_values: np.ndarray,
 ) -> tuple[float, dict[str, float]]:
     """Choose a torch blend weight on the calibration block."""
-    from .model import evaluate_point
-
     best_weight = 0.0
     best_mae = evaluate_point(frame, gbm["q50"].to_numpy(dtype=float))["mae"]
     scores = {"0.0": best_mae}

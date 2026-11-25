@@ -61,26 +61,16 @@
       peopleAtForecastPeak: "people at the peak",
       peakHeadcount: "peak headcount",
       noReadings: "no readings",
-      lastReading: "Last reading",
-      at: "at",
-      around: "Around",
       observed: "people observed",
       expected: "people expected",
-      stale: "reading may be out of date",
-      noData: "There is no data for this day.",
     },
     de: {
       peopleInGym: "Personen im RWTH GYM",
       peopleAtForecastPeak: "Personen zur erwarteten Spitze",
       peakHeadcount: "Personen zum Tageshoch",
       noReadings: "keine Messwerte",
-      lastReading: "Letzte Messung",
-      at: "um",
-      around: "Um",
       observed: "Personen gemessen",
       expected: "Personen erwartet",
-      stale: "Messung möglicherweise veraltet",
-      noData: "Für diesen Tag liegen keine Daten vor.",
     },
   }[lang];
 
@@ -91,17 +81,12 @@
     hourCycle: "h23",
   });
   const fmtNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
-  const fmtWeekday = new Intl.DateTimeFormat(locale, {
-    timeZone: TIME_ZONE,
-    weekday: "long",
-  });
   const fmtParts = new Intl.DateTimeFormat("en-GB", {
     timeZone: TIME_ZONE,
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
   });
-  const weekday = fmtWeekday.format(new Date(`${payload.date}T12:00:00Z`));
 
   function number(value) {
     // Number(null) is 0; missing readings must stay missing instead of
@@ -181,27 +166,19 @@
     const stats = data.stats || {};
     const forecast = forecastSummary(data);
     if (data.is_today && current && number(current.people) != null) {
-      let meta = `${strings.lastReading} ${current.at || "—"}`;
-      if (current.stale) meta += `, ${strings.stale}`;
-      return { kind: "current", value: valueLabel(current.people), unit: strings.peopleInGym, meta };
+      return { kind: "current", value: valueLabel(current.people), unit: strings.peopleInGym };
     }
     if ((data.is_today || data.is_future) && forecast) {
       return {
         kind: "forecast",
         value: valueLabel(forecast.peak_value),
         unit: strings.peopleAtForecastPeak,
-        meta: `${strings.around} ${forecast.peak_at}`,
       };
     }
     if (number(stats.peak) != null) {
-      return {
-        kind: "past",
-        value: valueLabel(stats.peak),
-        unit: strings.peakHeadcount,
-        meta: `${strings.at} ${stats.peak_at || "—"}`,
-      };
+      return { kind: "past", value: valueLabel(stats.peak), unit: strings.peakHeadcount };
     }
-    return { kind: "none", value: "—", unit: strings.noReadings, meta: strings.noData };
+    return { kind: "none", value: "—", unit: strings.noReadings };
   }
 
   function updateReading(data) {

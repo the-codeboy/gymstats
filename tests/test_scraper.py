@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 import io
 import json
-import pickle
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -59,18 +58,9 @@ def test_image_cache_roundtrip_is_sha256_and_atomic(tmp_path: Path) -> None:
     digest = hashlib.sha256(b"image-bytes").hexdigest()
     scraper.save_image_cache(path, {digest: 42})
     raw = json.loads(path.read_text())
-    assert raw["algorithm"] == "sha256"
     assert raw["entries"] == {digest: 42}
     assert scraper.load_image_cache(path) == {digest: 42}
     assert not list(tmp_path.glob("*.tmp"))
-
-
-def test_image_cache_reads_legacy_pickle_and_hashes_keys(tmp_path: Path) -> None:
-    path = tmp_path / "images.pickle"
-    path.write_bytes(pickle.dumps({b"legacy-image": 13}))
-    assert scraper.load_image_cache(path) == {
-        hashlib.sha256(b"legacy-image").hexdigest(): 13
-    }
 
 
 def test_image_cache_ignores_corrupt_file(tmp_path: Path) -> None:
@@ -127,7 +117,7 @@ def test_scrape_once_deduplicates_and_handles_clock(tmp_path: Path) -> None:
     assert scraper.scrape_once(
         settings, cache=cache, now=first, fetcher=lambda: image_bytes(1), ocr=lambda _: "10"
     ) == 10
-    rows = db.fetch_observations_range(
+    rows = db.fetch_observations(
         settings.db_path, datetime(2026, 1, 1), datetime(2026, 1, 2)
     )
     assert rows == [(first, 10)]
@@ -141,7 +131,7 @@ def test_scrape_once_deduplicates_and_handles_clock(tmp_path: Path) -> None:
         fetcher=lambda: image_bytes(2),
         ocr=lambda _: "10",
     )
-    rows = db.fetch_observations_range(
+    rows = db.fetch_observations(
         settings.db_path, datetime(2026, 1, 1), datetime(2026, 1, 2)
     )
     assert len(rows) == 1
@@ -154,7 +144,7 @@ def test_scrape_once_deduplicates_and_handles_clock(tmp_path: Path) -> None:
         fetcher=lambda: image_bytes(3),
         ocr=lambda _: "25",
     )
-    rows = db.fetch_observations_range(
+    rows = db.fetch_observations(
         settings.db_path, datetime(2026, 1, 1), datetime(2026, 1, 2)
     )
     assert [value for _, value in rows] == [10, 25]
@@ -167,7 +157,7 @@ def test_scrape_once_deduplicates_and_handles_clock(tmp_path: Path) -> None:
         fetcher=lambda: image_bytes(4),
         ocr=lambda _: "30",
     )
-    rows = db.fetch_observations_range(
+    rows = db.fetch_observations(
         settings.db_path, datetime(2026, 1, 1), datetime(2026, 1, 2)
     )
     assert [value for _, value in rows] == [10, 25, 30]
@@ -182,7 +172,7 @@ def test_scrape_once_records_failures(tmp_path: Path) -> None:
 
     assert scraper.scrape_once(settings, fetcher=failing_fetcher, now=datetime(2026, 1, 1, 12)) is None
     assert "network down" in (db.get_meta(settings.db_path, "last_scrape_error") or "")
-    assert db.fetch_observations_range(
+    assert db.fetch_observations(
         settings.db_path, datetime(2026, 1, 1), datetime(2026, 1, 2)
     ) == []
 

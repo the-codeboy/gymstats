@@ -25,7 +25,6 @@ WEEKDAYS_SHORT = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 class _ActualEntry:
     series: pd.Series
     loaded_at: float
-    watermark: int
 
 
 @dataclass
@@ -57,9 +56,7 @@ class DayService:
             if entry and time.monotonic() - entry.loaded_at < ttl:
                 return entry.series
             series = gym_data.load_day(self.settings, day)
-            self._actual_cache[key] = _ActualEntry(
-                series=series, loaded_at=time.monotonic(), watermark=watermark
-            )
+            self._actual_cache[key] = _ActualEntry(series=series, loaded_at=time.monotonic())
             if len(self._actual_cache) > 128:
                 oldest = sorted(self._actual_cache.items(), key=lambda item: item[1].loaded_at)[:48]
                 for old_key, _ in oldest:
@@ -96,7 +93,7 @@ class DayService:
             return None
         series = self._actual(day)
         actual = gym_data.track_series_path(series, self.settings.tz)
-        stats = gym_data.summarize_day(series, capacity=self.settings.max_capacity)
+        stats = gym_data.summarize_day(series)
         is_today = day == today
         is_future = day > today
         observed = series.dropna()
@@ -110,14 +107,13 @@ class DayService:
             current = {
                 "people": round(last_value, 1),
                 "at": last_at.strftime("%H:%M"),
-                "percentile": None,
-                "verdict": "closed" if not is_open else gym_data.verdict(None, last_value),
+                "verdict": "closed" if not is_open else "typical",
                 "stale": (now.replace(tzinfo=None) - last_at.to_pydatetime()).total_seconds() > 600,
             }
         forecast = None
         forecast_meta = None
         if is_today or is_future:
-            self.forecast_cache.note_request(day, now)
+            self.forecast_cache.note_request(day)
             cached = self.forecast_cache.get(day, now, allow_stale=True)
             if cached and cached.get("points"):
                 forecast = cached["points"]
@@ -192,7 +188,7 @@ class DayService:
         cutoff = now.replace(tzinfo=None).timestamp() * 1000
         actual_points = []
         for timestamp, value in series.dropna().items():
-            epoch = int(timestamp.replace(tzinfo=tz).timestamp() * 1000)
+            epoch = gym_data.epoch_ms(timestamp, tz)
             actual_points.append((epoch, float(value), timestamp.hour * 60 + timestamp.minute, timestamp))
         forecast_points = []
         for point in forecast or []:
@@ -210,7 +206,7 @@ class DayService:
                 recent = self.forecast_service.series_store.get(now.replace(tzinfo=None))
                 profile = gym_data.seasonal_profile(recent.target, day)
                 for timestamp, value in profile["median"].dropna().items():
-                    epoch = int(timestamp.replace(tzinfo=tz).timestamp() * 1000)
+                    epoch = gym_data.epoch_ms(timestamp, tz)
                     profile_points.append(
                         (epoch, float(value), timestamp.hour * 60 + timestamp.minute, timestamp)
                     )

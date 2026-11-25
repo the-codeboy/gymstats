@@ -13,8 +13,10 @@ from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from .. import calendar as rwth_calendar
+from .. import weather as weather_data
+
 SITE_NAME = "Gymstats"
-SITE_DESCRIPTION = "Live occupancy and forecasts for the RWTH GYM in Aachen."
 SOURCE_URL = "https://buchung.hsz.rwth-aachen.de/angebote/aktueller_zeitraum/_Auslastung.html"
 GYM_URL = "https://hochschulsport.rwth-aachen.de/cms/hsz/sport/sportanlagen/sportzentrum-koenigshuegel/~jpwb/rwth-gym/"
 CREATOR_URL = "https://the-codeboy.com/"
@@ -28,21 +30,6 @@ WEEKDAYS = {
 WEEKDAYS_SHORT = {
     "en": ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"),
     "de": ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"),
-}
-
-VERDICT = {
-    "en": {
-        "quieter": "quieter than usual",
-        "typical": "about typical",
-        "busier": "busier than usual",
-        "closed": "outside opening hours",
-    },
-    "de": {
-        "quieter": "ruhiger als üblich",
-        "typical": "etwa wie üblich",
-        "busier": "voller als üblich",
-        "closed": "außerhalb der Öffnungszeiten",
-    },
 }
 
 MONTHS = {
@@ -146,8 +133,8 @@ def _time_only(value: Any) -> str | None:
 
 
 def _open_hours(day: date) -> tuple[int, int]:
-    """RWTH GYM hours: Mon-Fri 07:00-23:00, Sat-Sun 10:00-22:00."""
-    return (7, 23) if day.weekday() < 5 else (10, 22)
+    start, end = rwth_calendar.opening_hours_for(day)
+    return int(start), int(end)
 
 
 def _local_moment(epoch_ms: Any) -> datetime | None:
@@ -239,61 +226,27 @@ def _reading(
     stats: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Return the one prominent reading for the current/past/future day."""
-    current = payload.get("current") or {}
     stats = (payload.get("stats") or {}) if stats is None else stats
     best = {} if best is None else best
     is_today = bool(payload.get("is_today"))
     is_future = bool(payload.get("is_future"))
     count = _count(payload)
     if is_today and count is not None:
-        at = current.get("at") or "—"
-        if lang == "de":
-            meta = f"Letzte Messung um {at} Uhr"
-            if current.get("stale"):
-                meta += ", Messung möglicherweise veraltet"
-            return {"kind": "current", "value": str(round(count)), "unit": "Personen im RWTH GYM", "meta": meta}
-        meta = f"Last reading {at}"
-        if current.get("stale"):
-            meta += ", reading may be out of date"
-        return {"kind": "current", "value": str(round(count)), "unit": "people in the RWTH gym", "meta": meta}
+        unit = "Personen im RWTH GYM" if lang == "de" else "people in the RWTH gym"
+        return {"kind": "current", "value": str(round(count)), "unit": unit}
 
     peak = _rounded(best.get("peak_value"))
-    peak_at = best.get("peak_at") or "—"
     if (is_today or is_future) and peak is not None:
-        if lang == "de":
-            return {
-                "kind": "forecast",
-                "value": str(peak),
-                "unit": "Personen zur erwarteten Spitze",
-                "meta": f"Um {peak_at} Uhr",
-            }
-        return {
-            "kind": "forecast",
-            "value": str(peak),
-            "unit": "people at the peak",
-            "meta": f"Around {peak_at}",
-        }
+        unit = "Personen zur erwarteten Spitze" if lang == "de" else "people at the peak"
+        return {"kind": "forecast", "value": str(peak), "unit": unit}
 
     observed_peak = _rounded(stats.get("peak"))
     if observed_peak is not None:
-        at = stats.get("peak_at") or "—"
-        if lang == "de":
-            return {
-                "kind": "past",
-                "value": str(observed_peak),
-                "unit": "Personen zum Tageshoch",
-                "meta": f"Um {at} Uhr",
-            }
-        return {
-            "kind": "past",
-            "value": str(observed_peak),
-            "unit": "peak headcount",
-            "meta": f"At {at}",
-        }
+        unit = "Personen zum Tageshoch" if lang == "de" else "peak headcount"
+        return {"kind": "past", "value": str(observed_peak), "unit": unit}
 
-    if lang == "de":
-        return {"kind": "none", "value": "—", "unit": "keine Messwerte", "meta": "Für diesen Tag liegen keine Daten vor."}
-    return {"kind": "none", "value": "—", "unit": "no readings", "meta": "There is no data for this day."}
+    unit = "keine Messwerte" if lang == "de" else "no readings"
+    return {"kind": "none", "value": "—", "unit": unit}
 
 
 def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -600,7 +553,6 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
     ]
 
     return {
-        "lang": lang,
         "title": title,
         "description": description,
         "h1": h1,
@@ -609,10 +561,8 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "short_date": short_date,
         "weekday": weekday,
         "weekday_short": weekday_short,
-        "reading": reading,
         "reading_value": reading["value"],
         "reading_unit": reading["unit"],
-        "reading_meta": reading["meta"],
         "reading_kind": reading["kind"],
         "best_visible": best_visible,
         "best_title": best_title,
@@ -622,21 +572,15 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "method": method,
         "data_text": data_text,
         "opening_text": opening_text,
-        "verdict": VERDICT[lang].get(current.get("verdict", "typical"), VERDICT[lang]["typical"]),
-        "weekdays": WEEKDAYS[lang],
         "weekdays_short": WEEKDAYS_SHORT[lang],
-        "current_count": None if current_count is None else round(current_count),
-        "current_at": current.get("at"),
         "is_today": is_today,
         "is_future": is_future,
-        "forecast_meta": meta,
         "today_label": "heute" if lang == "de" else "today",
         "today_jump": "Heute" if lang == "de" else "Today",
         "chart_heading": "Der Tag im Detail" if lang == "de" else "The day in detail",
         "chart_desc": chart_desc,
         "legend_observed": "Gemessen" if lang == "de" else "Observed",
         "legend_forecast": "Prognose" if lang == "de" else "Forecast",
-        "empty_chart": "Keine Messwerte für diesen Tag." if lang == "de" else "No readings for this day.",
         "no_js": no_js,
         "faq_title": "FAQ",
         "faq": faq,
@@ -649,7 +593,6 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
             if lang == "de"
             else "Independent project, not affiliated with RWTH Aachen."
         ),
-        "site_context": "RWTH GYM, Aachen",
         "nav": nav,
         "skip_link": nav["skip"],
         "week_nav_label": nav["week"],
@@ -668,8 +611,14 @@ def faq_for(lang: str, payload: dict[str, Any]) -> list[dict[str, str]]:
     return copy_for(lang, payload)["faq"]
 
 
-def json_ld(lang: str, payload: dict[str, Any], site_url: str) -> list[dict[str, Any]]:
-    copy = copy_for(lang, payload)
+def json_ld(
+    lang: str,
+    payload: dict[str, Any],
+    site_url: str,
+    *,
+    copy: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    copy = copy or copy_for(lang, payload)
     canonical = f"{site_url}/" if lang == "de" else f"{site_url}/en/"
     language = "de" if lang == "de" else "en"
     website_id = f"{site_url}/#website"
@@ -789,7 +738,7 @@ def llms_txt(payload: dict[str, Any], site_url: str) -> str:
         "Gymstats reads the occupancy display once per minute and stores each new reading. "
         "The forecast is a quantile gradient-boosting model built from recent readings, "
         "weekday and time of day, RWTH term dates, public holidays and weather. "
-        "The chart shows the median forecast."
+        "The chart shows the median forecast. " + weather_data.ATTRIBUTION + "."
     )
     first = (payload.get("range") or {}).get("first")
     if first:

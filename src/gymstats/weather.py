@@ -133,7 +133,7 @@ def _parse_local(value: str) -> datetime:
     return datetime.fromisoformat(value[:19])
 
 
-def _zip_hourly(payload: dict[str, Any], *, prefix: str = "") -> list[dict[str, Any]]:
+def _zip_hourly(payload: dict[str, Any]) -> list[dict[str, Any]]:
     hourly = payload.get("hourly") or {}
     times = hourly.get("time") or []
     rows: list[dict[str, Any]] = []
@@ -144,8 +144,7 @@ def _zip_hourly(payload: dict[str, Any], *, prefix: str = "") -> list[dict[str, 
             "fetched_at": fetched_at,
         }
         for column in (*HOURLY_VARS, *FORECAST_ONLY_VARS):
-            source = f"{column}{prefix}"
-            values = hourly.get(source)
+            values = hourly.get(column)
             value = values[i] if values is not None and i < len(values) else None
             if column in db.WEATHER_COLUMNS:
                 row[column] = None if value is None else float(value)
@@ -691,8 +690,3 @@ def lead_weather_frames(
     return frames
 
 
-def has_lead_weather(settings: Settings) -> bool:
-    try:
-        return _lead_tail_date(settings.db_path) is not None
-    except Exception:
-        return False

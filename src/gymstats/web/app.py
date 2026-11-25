@@ -31,7 +31,7 @@ from .cache import ForecastCache, ForecastScheduler
 from .day import DayService
 
 log = logging.getLogger(__name__)
-ASSET_VERSION = os.getenv("GYMSTATS_ASSET_VERSION", "20261125t")
+ASSET_VERSION = os.getenv("GYMSTATS_ASSET_VERSION", "20261125u")
 
 
 def _json_safe(value: Any) -> Any:
@@ -133,7 +133,6 @@ def create_app(
     app = Flask(__name__, template_folder="templates", static_folder="static")
     app.config.update(
         SEND_FILE_MAX_AGE_DEFAULT=31536000,
-        MAX_CONTENT_LENGTH=15 * 1024 * 1024,
         COMPRESS_ALGORITHM=["br", "gzip"],
         COMPRESS_MIN_SIZE=500,
         COMPRESS_MIMETYPES=[
@@ -174,20 +173,17 @@ def create_app(
         if _etag_matches(etag):
             return _not_modified(etag, cache_control=cache_control, language=language)
         copy = seo.copy_for(lang, payload)
-        faq = seo.faq_for(lang, payload)
-        structured = seo.json_ld(lang, payload, settings.site_url)
+        structured = seo.json_ld(lang, payload, settings.site_url, copy=copy)
         canonical = f"{settings.site_url}/" if lang == "de" else f"{settings.site_url}/en/"
-        alternate = f"{settings.site_url}/en/" if lang == "de" else f"{settings.site_url}/"
         initial_json = _dumps(payload)
         html = render_template(
             "index.html",
             lang=lang,
             copy=copy,
-            faq=faq,
+            faq=copy["faq"],
             structured=structured,
             payload=payload,
             canonical=canonical,
-            alternate=alternate,
             site_url=settings.site_url,
             site_name=seo.SITE_NAME,
             og_image=f"{settings.site_url}/static/og.png?v={ASSET_VERSION}",

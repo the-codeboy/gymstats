@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 
 DB_TIMESTAMP_FORMAT = "%Y-%m-%d %H:%M:%S"
@@ -74,11 +74,6 @@ def parse_timestamp(value: str | datetime) -> datetime:
 
 def format_timestamp(value: datetime) -> str:
     return value.replace(tzinfo=None, microsecond=0).strftime(DB_TIMESTAMP_FORMAT)
-
-
-def day_bounds(day: date | datetime) -> tuple[str, str]:
-    start = datetime(day.year, day.month, day.day)
-    return format_timestamp(start), format_timestamp(start + timedelta(days=1))
 
 
 @contextmanager
@@ -150,10 +145,6 @@ def fetch_observations(path: str | Path, start: datetime, end: datetime) -> list
     return [(parse_timestamp(r["timestamp"]), int(r["people"])) for r in rows]
 
 
-def fetch_observations_range(path: str | Path, start: datetime, end: datetime) -> list[tuple[datetime, int]]:
-    return fetch_observations(path, start, end)
-
-
 def fetch_all_observations(path: str | Path, start: datetime | None = None) -> list[tuple[datetime, int]]:
     query = "SELECT timestamp, people FROM gym"
     params: tuple[str, ...] = ()
@@ -175,17 +166,6 @@ def observation_range(path: str | Path) -> tuple[datetime | None, datetime | Non
     if first is None or last is None:
         return None, None
     return parse_timestamp(first["timestamp"]), parse_timestamp(last["timestamp"])
-
-
-def last_observation_before(path: str | Path, moment: datetime) -> tuple[datetime | None, int | None]:
-    with connect(path) as conn:
-        row = conn.execute(
-            "SELECT timestamp, people FROM gym WHERE timestamp <= ? ORDER BY timestamp DESC LIMIT 1",
-            (format_timestamp(moment),),
-        ).fetchone()
-    if row is None:
-        return None, None
-    return parse_timestamp(row["timestamp"]), int(row["people"])
 
 
 def insert_observation(path: str | Path, moment: datetime, people: int) -> bool:
@@ -280,13 +260,9 @@ def fetch_weather(path: str | Path, start: datetime, end: datetime, kind: str | 
     return [dict(r) for r in rows]
 
 
-def fetch_daily_weather(path: str | Path, start: date, end: date, kind: str | None = None) -> list[dict[str, object]]:
-    query = "SELECT * FROM weather_daily WHERE date >= ? AND date <= ?"
+def fetch_daily_weather(path: str | Path, start: date, end: date) -> list[dict[str, object]]:
+    query = "SELECT * FROM weather_daily WHERE date >= ? AND date <= ? ORDER BY date, kind"
     params: list[object] = [start.isoformat(), end.isoformat()]
-    if kind:
-        query += " AND kind = ?"
-        params.append(kind)
-    query += " ORDER BY date, kind"
     with connect(path) as conn:
         rows = conn.execute(query, params).fetchall()
     return [dict(r) for r in rows]

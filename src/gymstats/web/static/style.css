@@ -79,14 +79,11 @@ a:hover {
 p,
 ul,
 ol,
-dl,
 figure {
   margin-top: 0;
 }
 
-button,
-input,
-select {
+button {
   font: inherit;
 }
 
@@ -705,8 +702,7 @@ main {
   text-decoration: underline;
 }
 
-a:focus-visible,
-summary:focus-visible {
+a:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }

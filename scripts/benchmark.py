@@ -4,7 +4,6 @@
 Examples::
 
     uv run python scripts/benchmark.py                 # in-process, full DB
-    uv run python scripts/benchmark.py --json
     uv run python scripts/benchmark.py --url http://127.0.0.1:8094
 
 The in-process mode uses Flask's test client, so it measures the application
@@ -173,7 +172,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--warmup", type=int, default=3)
     parser.add_argument("--past-days", type=int, default=30)
     parser.add_argument("--url", default=None, help="benchmark a running server instead")
-    parser.add_argument("--json", action="store_true", help="print machine-readable JSON only")
     args = parser.parse_args(argv)
 
     past = (date.today() - timedelta(days=args.past_days)).isoformat()
@@ -183,10 +181,7 @@ def main(argv: list[str] | None = None) -> int:
         result = _http(args.url, args.requests, args.warmup, past)
     else:
         result = _inprocess(args.db, args.var, args.requests, args.warmup, past)
-    if args.json:
-        print(json.dumps(result, indent=2))
-    else:
-        print(json.dumps(result, indent=2))
+    print(json.dumps(result, indent=2))
     return 0
 
 

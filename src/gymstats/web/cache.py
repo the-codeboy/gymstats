@@ -38,8 +38,6 @@ from ..forecast.service import ForecastService
 
 log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 2
-
 try:  # pragma: no cover - the import itself is exercised on Linux
     import fcntl
 except ImportError:  # pragma: no cover - non-POSIX fallback
@@ -204,7 +202,6 @@ class ForecastCache:
     def _write_disk(self, entry: CacheEntry) -> None:
         path = self._path(date.fromisoformat(entry.date))
         payload = {
-            "schema": SCHEMA_VERSION,
             "date": entry.date,
             "model_version": entry.model_version,
             "watermark": entry.watermark,
@@ -274,7 +271,7 @@ class ForecastCache:
 
     # --------------------------------------------------------------- requests
 
-    def note_request(self, day: date, now: datetime | None = None) -> None:
+    def note_request(self, day: date) -> None:
         current = self._monotonic()
         with self._lock:
             self._last_request = current
@@ -559,16 +556,6 @@ class ForecastCache:
         assert event is not None
         return self._compute(day, now, event)
 
-    def invalidate(self, day: date | None = None) -> None:
-        with self._lock:
-            if day is None:
-                self._entries.clear()
-            else:
-                self._entries.pop(day.isoformat(), None)
-        if day is not None:
-            with contextlib.suppress(OSError):
-                self._path(day).unlink()
-
     # ------------------------------------------------------------------ health
 
     def health(self) -> dict[str, Any]:
@@ -620,8 +607,6 @@ class ForecastScheduler:
         )
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        self._last_tick: str | None = None
-        self._last_refresh: str | None = None
 
     @property
     def running(self) -> bool:
@@ -653,7 +638,5 @@ class ForecastScheduler:
         entry = self.cache.peek(today)
         if self.cache.is_fresh(entry, today, now):
             return False
-        self._last_tick = now.isoformat(timespec="seconds")
         self.cache.refresh(today, now)
-        self._last_refresh = now.isoformat(timespec="seconds")
         return True

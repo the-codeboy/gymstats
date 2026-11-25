@@ -100,7 +100,6 @@ def test_refresh_roundtrip_uses_disk_and_atomic_metadata(tmp_path: Path) -> None
     assert service.calls == 1
     path = settings.cache_dir / "forecast" / f"{now.date().isoformat()}.json"
     data = json.loads(path.read_text())
-    assert data["schema"] == 2
     assert data["model_version"] == "model-v1"
     assert data["payload"]["points"]
     assert not list(path.parent.glob("*.tmp"))
