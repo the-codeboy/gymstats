@@ -113,6 +113,20 @@ def test_api_today_payload_contract(web) -> None:
     assert payload["range"]["forecast_through"] == (now.date() + timedelta(days=6)).isoformat()
 
 
+def test_llms_txt_summarises_today(web) -> None:
+    settings, _, client, now = web
+    response = client.get("/llms.txt")
+    assert response.status_code == 200
+    assert response.mimetype == "text/plain"
+    text = response.get_data(as_text=True)
+    assert text.startswith("# Gymstats")
+    assert "Current visitors: 77" in text
+    assert "Best time to go:" in text
+    assert "https://the-codeboy.com/" in text
+    assert f"{settings.site_url}/en/" in text
+    assert f"Today: {now.date().strftime('%A')}" in text
+
+
 def test_past_day_payload(web) -> None:
     settings, _, client, now = web
     past = (now.date() - timedelta(days=20)).isoformat()

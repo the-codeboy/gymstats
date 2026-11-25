@@ -548,6 +548,15 @@ main {
   border-bottom: 1px solid var(--line);
 }
 
+.best-title {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 12px 0 2px;
+  font-size: 0.94rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
 .best-slot {
   display: flex;
   flex-direction: column;

@@ -70,16 +70,16 @@
       noData: "There is no data for this day.",
     },
     de: {
-      peopleInGym: "Personen im RWTH Gym",
-      peopleAtForecastPeak: "Personen zur Spitze",
-      peakHeadcount: "Personen zur Tagesspitze",
+      peopleInGym: "Personen im RWTH GYM",
+      peopleAtForecastPeak: "Personen zur erwarteten Spitze",
+      peakHeadcount: "Personen zum Tageshoch",
       noReadings: "keine Messwerte",
       lastReading: "Letzte Messung",
       at: "um",
-      around: "Gegen",
+      around: "Um",
       observed: "Personen gemessen",
       expected: "Personen erwartet",
-      stale: "Messung eventuell veraltet",
+      stale: "Messung möglicherweise veraltet",
       noData: "Für diesen Tag liegen keine Daten vor.",
     },
   }[lang];
@@ -731,7 +731,7 @@
       if (windows[key]) bits.push(`${labels[key]} ${windows[key].from}–${windows[key].to}`);
     }
     if (!bits.length) return lang === "de" ? "Keine Prognose verfügbar." : "No forecast available.";
-    return `${lang === "de" ? "Beste Zeiten" : "Best times"}: ${bits.join("; ")}.`;
+    return `${lang === "de" ? "Beste Trainingszeiten" : "Best times"}: ${bits.join("; ")}.`;
   }
 
   function updateFaq(data) {
@@ -744,7 +744,7 @@
       question = lang === "de" ? "Wie voll ist das RWTH GYM gerade?" : "How busy is the RWTH GYM right now?";
       if (data.current) {
         answer = lang === "de"
-          ? `Die letzte Messung um ${data.current.at} zeigt ${valueLabel(data.current.people)} Personen. Unsere Zahlen werden einmal pro Minute aktualisiert.`
+          ? `Die letzte Messung um ${data.current.at} Uhr zeigt ${valueLabel(data.current.people)} Personen. Die Zahlen werden einmal pro Minute aktualisiert.`
           : `The latest reading at ${data.current.at} shows ${valueLabel(data.current.people)} people. Our numbers are updated once per minute.`;
       } else {
         answer = lang === "de" ? "Für heute liegt noch keine Messung vor." : "There is no reading for today yet.";
@@ -766,7 +766,7 @@
         : `How busy was the RWTH GYM on ${date}?`;
       answer = data.stats && data.stats.peak != null
         ? (lang === "de"
-          ? `Die Tagesspitze lag bei ${valueLabel(data.stats.peak)} Personen gegen ${data.stats.peak_at}.`
+          ? `Am vollsten war es um ${data.stats.peak_at} Uhr mit ${valueLabel(data.stats.peak)} Personen.`
           : `The day peaked at ${valueLabel(data.stats.peak)} people around ${data.stats.peak_at}.`)
         : (lang === "de" ? "Für diesen Tag liegen keine Messwerte vor." : "There are no readings for this day.");
     }
@@ -774,10 +774,10 @@
     items[0].querySelector("p").textContent = answer;
 
     const bestQuestion = data.is_today
-      ? (lang === "de" ? "Wann ist die beste Zeit für einen Besuch im RWTH GYM?" : "When is the best time to visit the RWTH GYM?")
+      ? (lang === "de" ? "Wann ist die beste Trainingszeit im RWTH GYM?" : "When is the best time to visit the RWTH GYM?")
       : data.is_future
-        ? (lang === "de" ? `Wann ist die beste Zeit für einen Besuch im RWTH GYM am ${date}?` : `When is the best time to visit the RWTH GYM on ${date}?`)
-        : (lang === "de" ? `Wann war die beste Zeit für einen Besuch im RWTH GYM am ${date}?` : `When was the best time to visit the RWTH GYM on ${date}?`);
+        ? (lang === "de" ? `Wann ist die beste Trainingszeit im RWTH GYM am ${date}?` : `When is the best time to visit the RWTH GYM on ${date}?`)
+        : (lang === "de" ? `Wann war die beste Trainingszeit im RWTH GYM am ${date}?` : `When was the best time to visit the RWTH GYM on ${date}?`);
     items[1].querySelector("h3").textContent = bestQuestion;
     items[1].querySelector("p").textContent = bestTimesText(data);
   }

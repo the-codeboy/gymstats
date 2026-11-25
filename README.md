@@ -48,6 +48,42 @@ uv sync --extra gpu
 # uv pip install torch --index-url https://download.pytorch.org/whl/cpu
 ```
 
+## Docker
+
+```bash
+# Set your public origin, then build and start the web server and scraper.
+GYMSTATS_SITE_URL=https://gymstats.example.com docker compose up -d --build
+```
+
+The site is then available on <http://localhost:8081>. The `web` and `scraper`
+services share the `gymstats-data` volume, which holds the SQLite database and
+the model/cache directory. Data survives `docker compose down`; use
+`docker compose down -v` only when you want to delete it.
+
+To use an existing database, copy it into the running stack:
+
+```bash
+docker compose cp ./people_at_the_gym.db web:/data/people_at_the_gym.db
+docker compose restart web scraper
+```
+
+Train a model inside the running stack (the web server picks it up without a
+restart):
+
+```bash
+docker compose exec web gymstats-retrain --once
+```
+
+For the optional PyTorch candidate, use the GPU build:
+
+```bash
+INSTALL_GPU=1 docker compose --profile gpu run --rm --build train
+```
+
+That builds an image with PyTorch, runs one training pass with GPU access, and
+writes the model to the shared volume. The default image is CPU-only and needs
+no GPU setup.
+
 ## Quick start
 
 ```bash

@@ -1,0 +1,58 @@
+services:
+  web:
+    build:
+      context: .
+      args:
+        INSTALL_GPU: "${INSTALL_GPU:-0}"
+    image: gymstats:latest
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    environment:
+      # Set this to the public origin, e.g. https://gymstats.example.com
+      GYMSTATS_SITE_URL: "${GYMSTATS_SITE_URL:-http://localhost:8081}"
+      GYMSTATS_SCHEDULER: "1"
+      GYMSTATS_LOG_LEVEL: "${GYMSTATS_LOG_LEVEL:-INFO}"
+    volumes:
+      - gymstats-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/api/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  scraper:
+    build:
+      context: .
+      args:
+        INSTALL_GPU: "${INSTALL_GPU:-0}"
+    image: gymstats:latest
+    restart: unless-stopped
+    command: ["gymstats-scraper", "--interval", "60"]
+    environment:
+      GYMSTATS_LOG_LEVEL: "${GYMSTATS_LOG_LEVEL:-INFO}"
+    volumes:
+      - gymstats-data:/data
+    depends_on:
+      web:
+        condition: service_healthy
+
+  # One-off GPU training:
+  #   INSTALL_GPU=1 docker compose --profile gpu run --rm --build train
+  train:
+    profiles: ["gpu"]
+    build:
+      context: .
+      args:
+        INSTALL_GPU: "${INSTALL_GPU:-0}"
+    image: gymstats:latest
+    command: ["gymstats-retrain", "--once"]
+    environment:
+      GYMSTATS_TORCH_DEVICE: "${GYMSTATS_TORCH_DEVICE:-auto}"
+    volumes:
+      - gymstats-data:/data
+    gpus: all
+
+volumes:
+  gymstats-data:

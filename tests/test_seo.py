@@ -136,6 +136,8 @@ def test_copy_today_is_specific_and_bilingual() -> None:
     assert en["reading_meta"].startswith("Last reading")
     assert de["reading_meta"].startswith("Letzte Messung")
     assert en["best_visible"] is True
+    assert en["best_title"] == "Best time to go"
+    assert de["best_title"] == "Beste Trainingszeit"
     assert en["best_morning"] == "Morning"
     assert "Tuesday, 24 November 2026" in en["pretty_date"]
 

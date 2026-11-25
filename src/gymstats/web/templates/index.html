@@ -114,6 +114,7 @@
       </figure>
 
       <div class="best-times" id="best-times"{% if not copy.best_visible %} hidden{% endif %}>
+        <h3 class="best-title">{{ copy.best_title }}</h3>
         {% set windows = payload.best_windows or {} %}
         {% for key, label in [('morning', copy.best_morning), ('noon', copy.best_noon), ('evening', copy.best_evening)] %}
         {% set window = windows.get(key) %}

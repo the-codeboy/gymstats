@@ -9,7 +9,6 @@ import math
 import os
 import threading
 from datetime import date, datetime
-from pathlib import Path
 from typing import Any
 
 from flask import (
@@ -20,7 +19,6 @@ from flask import (
     redirect,
     render_template,
     request,
-    send_from_directory,
     url_for,
 )
 from flask_compress import Compress
@@ -33,7 +31,7 @@ from .cache import ForecastCache, ForecastScheduler
 from .day import DayService
 
 log = logging.getLogger(__name__)
-ASSET_VERSION = os.getenv("GYMSTATS_ASSET_VERSION", "20261125r")
+ASSET_VERSION = os.getenv("GYMSTATS_ASSET_VERSION", "20261125t")
 
 
 def _json_safe(value: Any) -> Any:
@@ -234,12 +232,6 @@ def create_app(
         response.headers["Cache-Control"] = cache_control
         return response
 
-    @app.get("/daybutton/suggestion-<int:number>")
-    def daybutton_suggestion(number: int):
-        if not 1 <= number <= 5:
-            abort(404)
-        return send_from_directory(Path(app.static_folder) / "daybutton", f"suggestion-{number}.html")
-
     @app.get("/api/health")
     def api_health():
         try:
@@ -274,6 +266,22 @@ def create_app(
         response = make_response(seo.robots(settings))
         response.mimetype = "text/plain"
         response.headers["Cache-Control"] = "public, max-age=3600"
+        return response
+
+    @app.get("/llms.txt")
+    def llms():
+        payload = day_service.get(datetime.now(settings.tz).date())
+        if payload is None:
+            abort(404)
+        etag = _payload_etag("llms", payload)
+        cache_control = "public, max-age=30, stale-while-revalidate=30"
+        if _etag_matches(etag):
+            return _not_modified(etag, cache_control=cache_control, language="en")
+        response = make_response(seo.llms_txt(payload, settings.site_url))
+        response.mimetype = "text/plain"
+        response.set_etag(etag)
+        response.headers["Cache-Control"] = cache_control
+        response.headers["Content-Language"] = "en"
         return response
 
     @app.get("/manifest.webmanifest")
