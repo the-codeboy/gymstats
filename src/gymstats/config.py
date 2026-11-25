@@ -50,7 +50,7 @@ class Settings:
     host: str = "0.0.0.0"
     port: int = 8081
     threads: int = 8
-    scheduler_enabled: bool = False
+    scheduler_enabled: bool = True
     forecast_active_seconds: int = 300
     forecast_idle_seconds: int = 3600
     forecast_night_seconds: int = 6 * 3600
@@ -104,7 +104,7 @@ def load_settings() -> Settings:
         host=os.getenv("GYMSTATS_HOST", "0.0.0.0"),
         port=_env_int("GYMSTATS_PORT", 8081),
         threads=_env_int("GYMSTATS_THREADS", 8),
-        scheduler_enabled=_env_bool("GYMSTATS_SCHEDULER", False),
+        scheduler_enabled=_env_bool("GYMSTATS_SCHEDULER", True),
         forecast_active_seconds=_env_int("GYMSTATS_FORECAST_ACTIVE_SECONDS", 300),
         forecast_idle_seconds=_env_int("GYMSTATS_FORECAST_IDLE_SECONDS", 3600),
         forecast_night_seconds=_env_int("GYMSTATS_FORECAST_NIGHT_SECONDS", 6 * 3600),
