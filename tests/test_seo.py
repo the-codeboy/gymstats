@@ -149,6 +149,7 @@ def test_past_copy_uses_past_labels_and_open_hours() -> None:
     assert "10 November 2026" in en["title"]
     assert en["reading_value"] == "120"
     assert en["reading_unit"] == "peak headcount"
+    assert en["best_title"] == "Best time that day"
     assert en["best_visible"] is True
 
 
@@ -183,6 +184,7 @@ def test_future_copy_uses_forecast_and_filters_preopening() -> None:
     assert copy["h1"] == "How busy will the RWTH GYM be?"
     assert "26 November 2026" in copy["title"]
     assert copy["reading_value"] == "100"
+    assert copy["best_title"] == "Best time to go"
     assert copy["best_visible"] is True
 
 

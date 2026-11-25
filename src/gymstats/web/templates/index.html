@@ -118,19 +118,17 @@
         </div>
         <p id="chart-desc" class="visually-hidden">{{ copy.chart_desc }}</p>
         <p id="chart-live" class="visually-hidden" aria-live="polite" aria-atomic="true"></p>
-        <figcaption class="chart-caption">
-          <ul class="legend">
-            <li><span class="legend-line legend-observed" aria-hidden="true"></span>{{ copy.legend_observed }}</li>
-            {% if payload.forecast %}
-            <li><span class="legend-line legend-forecast" aria-hidden="true"></span>{{ copy.legend_forecast }}</li>
-            {% endif %}
+        <figcaption class="chart-caption" id="chart-caption"{% if not payload.stats.observed and not payload.forecast %} hidden{% endif %}>
+          <ul class="legend" id="chart-legend">
+            <li id="legend-observed-item"{% if not payload.stats.observed %} hidden{% endif %}><span class="legend-line legend-observed" aria-hidden="true"></span>{{ copy.legend_observed }}</li>
+            <li id="legend-forecast-item"{% if not payload.forecast %} hidden{% endif %}><span class="legend-line legend-forecast" aria-hidden="true"></span>{{ copy.legend_forecast }}</li>
           </ul>
         </figcaption>
         <noscript><p class="chart-noscript">{{ copy.no_js }}</p></noscript>
       </figure>
 
       <div class="best-times" id="best-times"{% if not copy.best_visible %} hidden{% endif %}>
-        <h3 class="best-title">{{ copy.best_title }}</h3>
+        <h3 class="best-title" id="best-title">{{ copy.best_title }}</h3>
         {% set windows = payload.best_windows or {} %}
         {% for key, label in [('morning', copy.best_morning), ('noon', copy.best_noon), ('evening', copy.best_evening)] %}
         {% set window = windows.get(key) %}

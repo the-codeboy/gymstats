@@ -316,7 +316,10 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
 
     best_windows = payload.get("best_windows") or {}
     best_visible = bool(best_windows)
-    best_title = "Beste Trainingszeit" if lang == "de" else "Best time to go"
+    if is_today or is_future:
+        best_title = "Beste Trainingszeit" if lang == "de" else "Best time to go"
+    else:
+        best_title = "Beste Trainingszeit damals" if lang == "de" else "Best time that day"
     best_morning = "Vormittag" if lang == "de" else "Morning"
     best_noon = "Mittag" if lang == "de" else "Noon"
     best_evening = "Abend" if lang == "de" else "Evening"

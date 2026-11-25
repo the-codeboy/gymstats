@@ -223,9 +223,29 @@
     setText("reading-context", view.context);
   }
 
+  function updateLegend(data) {
+    const observed = Number(data.stats?.observed || 0) > 0;
+    const forecast = Array.isArray(data.forecast) && data.forecast.length > 0;
+    const observedItem = document.getElementById("legend-observed-item");
+    const forecastItem = document.getElementById("legend-forecast-item");
+    const caption = document.getElementById("chart-caption");
+    if (observedItem) observedItem.hidden = !observed;
+    if (forecastItem) forecastItem.hidden = !forecast;
+    if (caption) caption.hidden = !observed && !forecast;
+  }
+
   function updateBestWindows(data) {
     const block = document.getElementById("best-times");
     if (!block) return;
+    const heading =
+      data.is_today || data.is_future
+        ? lang === "de"
+          ? "Beste Trainingszeit"
+          : "Best time to go"
+        : lang === "de"
+          ? "Beste Trainingszeit damals"
+          : "Best time that day";
+    setText("best-title", heading);
     const windows = data.best_windows || {};
     let any = false;
     for (const key of ["morning", "noon", "evening"]) {
@@ -658,6 +678,7 @@
     if (!data) return;
     payload = data;
     updateReading(data);
+    updateLegend(data);
     updateBestWindows(data);
     draw(data);
   }

@@ -91,6 +91,23 @@ def _check_page(page: Page, url: str, shot: str, *, mobile: bool = False) -> Non
         visible_slots = page.locator(".best-slot:visible")
         assert visible_slots.count() >= 1
         assert "–" in visible_slots.first.inner_text()
+        german = page.locator("html").get_attribute("lang") == "de"
+        expected_title = (
+            "Beste Trainingszeit" if german else "Best time to go"
+        ) if chart_payload["is_today"] or chart_payload["is_future"] else (
+            "Beste Trainingszeit damals" if german else "Best time that day"
+        )
+        assert page.locator("#best-title").inner_text() == expected_title
+    observed_legend = page.locator("#legend-observed-item")
+    forecast_legend = page.locator("#legend-forecast-item")
+    if chart_payload["stats"]["observed"]:
+        assert observed_legend.is_visible()
+    else:
+        assert not observed_legend.is_visible()
+    if chart_payload["forecast"]:
+        assert forecast_legend.is_visible()
+    else:
+        assert not forecast_legend.is_visible()
 
     scripts = page.locator('script[type="application/ld+json"]')
     assert scripts.count() == 3
@@ -217,8 +234,12 @@ def test_frontend_pages_and_interactions(live_server: str, browser: Browser) -> 
     page.goto(f"{live_server}/", wait_until="networkidle")
     page.locator(".week-step").first.click()
     page.wait_for_url("**?date=*")
+    assert page.locator("#legend-forecast-item").is_hidden()
+    assert page.locator("#legend-observed-item").is_visible()
+    assert page.locator("#best-title").inner_text() == "Beste Trainingszeit damals"
     page.locator(".week-step").last.click()
     page.wait_for_url(f"{live_server}/")
+    assert page.locator("#best-title").inner_text() == "Beste Trainingszeit"
 
     # Skip link is reachable and visible on focus.
     page.goto(f"{live_server}/", wait_until="networkidle")
