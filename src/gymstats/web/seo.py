@@ -78,10 +78,9 @@ NAV = {
     "en": {
         "site": "Site",
         "about": "About",
-        "data": "Data",
         "week": "Week",
-        "previous_week": "Previous week",
-        "next_week": "Next week",
+        "previous_day": "Previous day",
+        "next_day": "Next day",
         "switch": "Deutsch",
         "switch_lang": "de",
         "skip": "Skip to content",
@@ -89,10 +88,9 @@ NAV = {
     "de": {
         "site": "Seite",
         "about": "Über",
-        "data": "Daten",
         "week": "Woche",
-        "previous_week": "Vorherige Woche",
-        "next_week": "Nächste Woche",
+        "previous_day": "Vorheriger Tag",
+        "next_day": "Nächster Tag",
         "switch": "English",
         "switch_lang": "en",
         "skip": "Zum Inhalt springen",
@@ -225,76 +223,35 @@ def _forecast_summary(payload: dict[str, Any], day: date, is_today: bool) -> dic
         "quiet_value": quiet[1],
         "peak_at": peak_moment.strftime("%H:%M") if peak_moment else "—",
         "peak_value": peak[1],
-        "average": sum(point[1] for point in points) / len(points),
         "points": len(points),
     }
-
-
-def _percentile_line(lang: str, current: dict[str, Any], weekday: str) -> str:
-    verdict = current.get("verdict") or "typical"
-    percentile = _rounded(current.get("percentile"))
-    if verdict == "closed":
-        return VERDICT[lang]["closed"]
-    if percentile is None:
-        return VERDICT[lang].get(verdict, VERDICT[lang]["typical"])
-    if verdict == "busier":
-        if lang == "de":
-            return f"voller als {percentile} % der letzten Messwerte am {weekday} um diese Zeit"
-        return f"busier than {percentile}% of recent {weekday} readings at this time"
-    if verdict == "quieter":
-        if lang == "de":
-            return f"ruhiger als {100 - percentile} % der letzten Messwerte am {weekday} um diese Zeit"
-        return f"quieter than {100 - percentile}% of recent {weekday} readings at this time"
-    if lang == "de":
-        return f"etwa wie üblich am {weekday} um diese Zeit"
-    return f"about typical for a {weekday} at this time"
-
-
-def _best_sentence(lang: str, best: dict[str, Any], *, past: bool) -> str:
-    value = _rounded(best.get("quiet_value"))
-    at = best.get("quiet_at") or "—"
-    if past:
-        if lang == "de":
-            return f"Der ruhigste Messwert lag bei {value} Personen um {at}."
-        return f"The quietest reading was {value} people around {at}."
-    if lang == "de":
-        return f"{at}, etwa {value} Personen"
-    return f"{at}, about {value} people"
 
 
 def _reading(
     lang: str,
     payload: dict[str, Any],
     *,
-    weekday: str,
     best: dict[str, Any] | None = None,
     stats: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Return the one prominent reading for the current/past/future day."""
     current = payload.get("current") or {}
     stats = (payload.get("stats") or {}) if stats is None else stats
-    best = (payload.get("best_time") or {}) if best is None else best
+    best = (payload.get("best_window") or {}) if best is None else best
     is_today = bool(payload.get("is_today"))
     is_future = bool(payload.get("is_future"))
     count = _count(payload)
     if is_today and count is not None:
         at = current.get("at") or "—"
-        line = _percentile_line(lang, current, weekday)
-        if current.get("stale"):
-            line += ", Messung eventuell veraltet" if lang == "de" else ", reading may be out of date"
         if lang == "de":
-            return {
-                "kind": "current",
-                "value": str(round(count)),
-                "unit": "Personen im Gym",
-                "meta": f"Letzte Messung {at}, {line}",
-            }
-        return {
-            "kind": "current",
-            "value": str(round(count)),
-            "unit": "people in the gym",
-            "meta": f"Last reading {at}, {line}",
-        }
+            meta = f"Letzte Messung {at}"
+            if current.get("stale"):
+                meta += ", Messung eventuell veraltet"
+            return {"kind": "current", "value": str(round(count)), "unit": "Personen im Gym", "meta": meta}
+        meta = f"Last reading {at}"
+        if current.get("stale"):
+            meta += ", reading may be out of date"
+        return {"kind": "current", "value": str(round(count)), "unit": "people in the gym", "meta": meta}
 
     peak = _rounded(best.get("peak_value"))
     peak_at = best.get("peak_at") or "—"
@@ -314,27 +271,20 @@ def _reading(
         }
 
     observed_peak = _rounded(stats.get("peak"))
-    average = _rounded(stats.get("average"))
     if observed_peak is not None:
         at = stats.get("peak_at") or "—"
         if lang == "de":
-            meta = f"Um {at}"
-            if average is not None:
-                meta += f", Durchschnitt {average} Personen"
             return {
                 "kind": "past",
                 "value": str(observed_peak),
                 "unit": "Personen zur Tagesspitze",
-                "meta": meta,
+                "meta": f"Um {at}",
             }
-        meta = f"At {at}"
-        if average is not None:
-            meta += f", average {average} people"
         return {
             "kind": "past",
             "value": str(observed_peak),
             "unit": "peak headcount",
-            "meta": meta,
+            "meta": f"At {at}",
         }
 
     if lang == "de":
@@ -351,56 +301,49 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
     weekday_short = WEEKDAYS_SHORT[lang][day.weekday()]
     current = payload.get("current") or {}
     stats = payload.get("stats") or {}
-    raw_best = payload.get("best_time") or {}
-    last_week = payload.get("last_week") or {}
     meta = payload.get("forecast_meta") or {}
-    forecast = payload.get("forecast") or []
     is_today = bool(payload.get("is_today"))
     is_future = bool(payload.get("is_future"))
     current_count = _count(payload)
     observed_peak = _rounded(stats.get("peak"))
-    observed_average = _rounded(stats.get("average"))
     observed_at = stats.get("peak_at") or "—"
-    actual_quiet = _quietest_actual(payload, day)
+    actual_low = _quietest_actual(payload, day)
     forecast_summary = _forecast_summary(payload, day, is_today) if (is_today or is_future) else None
     forecast_only = bool(forecast_summary) and (
         is_future or (is_today and current_count is None)
     )
-    has_forecast = bool(forecast)
     if forecast_only and forecast_summary:
         peak = _rounded(forecast_summary["peak_value"])
         peak_at = forecast_summary["peak_at"]
-        average = _rounded(forecast_summary["average"])
-        average_label = "Prognose-Durchschnitt" if lang == "de" else "Forecast average"
+        lowest = _rounded(forecast_summary["quiet_value"])
+        lowest_at = forecast_summary["quiet_at"]
+        peak_label = "Prognose-Hoch" if lang == "de" else "Forecast peak"
+        low_label = "Prognose-Tief" if lang == "de" else "Forecast low"
     else:
         peak = observed_peak
         peak_at = observed_at
-        average = observed_average
-        average_label = "Durchschnitt" if lang == "de" else "Average"
-    if forecast_only and forecast_summary:
-        quietest = _rounded(forecast_summary["quiet_value"])
-        quietest_at = forecast_summary["quiet_at"]
-        quiet_label = "Ruhigste Prognose" if lang == "de" else "Quietest forecast"
+        lowest = _rounded(actual_low["quiet_value"]) if actual_low else None
+        lowest_at = actual_low["quiet_at"] if actual_low else "—"
+        peak_label = ("Tageshoch" if is_today else "Hoch") if lang == "de" else ("Peak today" if is_today else "Peak")
+        low_label = ("Tagestief" if is_today else "Tief") if lang == "de" else ("Lowest today" if is_today else "Lowest")
+    if peak is None:
+        peak_value = "—"
+    elif lang == "de":
+        peak_value = f"{peak} um {peak_at}"
     else:
-        quietest = _rounded(actual_quiet["quiet_value"]) if actual_quiet else None
-        quietest_at = actual_quiet["quiet_at"] if actual_quiet else "—"
-        quiet_label = "Ruhigster Wert" if lang == "de" else "Quietest reading"
-    display_best = None
-    if (is_today or is_future) and forecast_summary:
-        display_best = dict(raw_best)
-        display_best.update(
-            {
-                "quiet_at": forecast_summary["quiet_at"],
-                "quiet_value": forecast_summary["quiet_value"],
-                "peak_at": forecast_summary["peak_at"],
-                "peak_value": forecast_summary["peak_value"],
-            }
-        )
-    best = display_best or {}
-    best_peak = _rounded(best.get("peak_value")) if best else None
-    best_quiet = _rounded(best.get("quiet_value")) if best else None
-    observed = _rounded(stats.get("observed")) or 0
-    coverage = _num(stats.get("coverage"))
+        peak_value = f"{peak} at {peak_at}"
+    if lowest is None:
+        low_value = "—"
+    elif lang == "de":
+        low_value = f"{lowest} um {lowest_at}"
+    else:
+        low_value = f"{lowest} at {lowest_at}"
+
+    best_window = payload.get("best_window") or {}
+    visit_visible = bool(is_today and best_window)
+    visit_label = "Beste Zeit" if lang == "de" else "Best time to go"
+    visit_text = f"{best_window.get('from')}–{best_window.get('to')}" if best_window else ""
+
     now_value = _num(payload.get("now"))
     window = payload.get("window") or {}
     show_now = bool(
@@ -412,44 +355,31 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
     )
     week_start = date.fromisoformat(payload["week"]["start"])
     week_end = date.fromisoformat(payload["week"]["end"])
-    forecast_time = _time_only(meta.get("generated_at"))
-    kind = str(meta.get("kind") or ("model" if has_forecast else "none"))
     nav = NAV[lang]
-    reading = _reading(lang, payload, weekday=weekday, best=best, stats=stats)
+    reading = _reading(lang, payload, best=forecast_summary or {}, stats=stats)
+
     if is_future:
         if lang == "de":
             title = f"RWTH GYM Prognose für {short_date} | Gymstats"
-            if reading["value"] != "—":
-                description = (
-                    f"Prognose für das RWTH GYM am {short_date}: etwa {reading['value']} Personen "
-                    "zur erwarteten Spitze. 80-%-Band und Verlauf im 5-Minuten-Takt."
-                )
-            else:
-                description = (
-                    f"Prognose für das RWTH GYM am {short_date}: Verlauf im 5-Minuten-Takt "
-                    "und 80-%-Band, sobald genug Daten vorliegen."
-                )
+            description = (
+                f"Prognose für das RWTH GYM am {short_date}: Spitze {peak_value}, "
+                f"Tief {low_value}. Verlauf im 5-Minuten-Takt."
+            )
             h1 = "Wie voll wird das RWTH GYM?"
             lede = (
                 "Eine Prognose aus früheren Messwerten, RWTH-Semesterterminen, Feiertagen und Wetter. "
-                "Die gestrichelte Linie ist der Median, das Band zeigt die 80-%-Spanne."
+                "Die gestrichelte Linie zeigt den erwarteten Verlauf."
             )
         else:
             title = f"RWTH GYM forecast for {short_date} | Gymstats"
-            if reading["value"] != "—":
-                description = (
-                    f"Expected RWTH GYM occupancy for {short_date}: about {reading['value']} people "
-                    "at the forecast peak. Five-minute curve and 80% range."
-                )
-            else:
-                description = (
-                    f"RWTH GYM forecast for {short_date}: five-minute curve and 80% range, "
-                    "as soon as enough data is available."
-                )
+            description = (
+                f"Expected RWTH GYM occupancy for {short_date}: peak {peak_value}, "
+                f"low {low_value}. Five-minute forecast curve."
+            )
             h1 = "How busy will the RWTH GYM be?"
             lede = (
                 "A forecast built from earlier readings, RWTH term dates, public holidays and weather. "
-                "The dashed line is the median; the shaded band is the 80% range."
+                "The dashed line shows the expected curve."
             )
     elif is_today:
         if lang == "de":
@@ -457,7 +387,7 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
             if current_count is not None:
                 description = (
                     f"Aktuell {round(current_count)} Personen im RWTH GYM in Aachen. "
-                    "Live-Auslastung, Tagesverlauf und 80-%-Prognose für die nächsten Stunden."
+                    "Live-Auslastung, Tagesverlauf und Prognose für die nächsten Stunden."
                 )
             else:
                 description = (
@@ -467,14 +397,14 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
             h1 = "Wie voll ist das RWTH GYM gerade?"
             lede = (
                 "Live-Besucherzahl aus der Anzeige des Hochschulsports, jede Minute abgerufen. "
-                "Die gestrichelte Linie prognostiziert den Rest des Tages, das Band zeigt die 80-%-Spanne."
+                "Die gestrichelte Linie prognostiziert den Rest des Tages."
             )
         else:
             title = "RWTH GYM occupancy: live count and forecast | Gymstats"
             if current_count is not None:
                 description = (
                     f"{round(current_count)} people at the RWTH GYM in Aachen right now. "
-                    "Live occupancy, today's curve and an 80% forecast for the next hours."
+                    "Live occupancy, today's curve and a forecast for the next hours."
                 )
             else:
                 description = (
@@ -484,33 +414,25 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
             h1 = "How busy is the RWTH GYM right now?"
             lede = (
                 "Live headcount from the Hochschulsport display, checked every minute. "
-                "The dashed line forecasts the rest of the day; the shaded band is the 80% range."
+                "The dashed line forecasts the rest of the day."
             )
     else:
-        peak_text = str(peak) if peak is not None else "—"
-        average_text = str(average) if average is not None else "—"
         if lang == "de":
             title = f"RWTH GYM Auslastung am {short_date} | Gymstats"
             description = (
-                f"RWTH GYM Auslastung am {short_date}: Spitze {peak_text} um {peak_at}, "
-                f"Durchschnitt {average_text}. Messwerte im 5-Minuten-Takt."
+                f"RWTH GYM Auslastung am {short_date}: Spitze {peak_value}, Tief {low_value}. "
+                "Messwerte im 5-Minuten-Takt."
             )
             h1 = "Wie voll war das RWTH GYM?"
-            lede = (
-                "Messwerte aus der Anzeige des Hochschulsports für diesen Tag, im 5-Minuten-Takt. "
-                "Die Tabelle weiter unten enthält dieselben Daten im Halbstundentakt."
-            )
+            lede = "Messwerte aus der Anzeige des Hochschulsports für diesen Tag, im 5-Minuten-Takt."
         else:
             title = f"RWTH GYM occupancy on {short_date} | Gymstats"
             description = (
-                f"RWTH GYM occupancy on {short_date}: peak {peak_text} at {peak_at}, "
-                f"average {average_text}. Five-minute readings."
+                f"RWTH GYM occupancy on {short_date}: peak {peak_value}, low {low_value}. "
+                "Five-minute readings."
             )
             h1 = "How busy was the RWTH GYM?"
-            lede = (
-                "Readings from the Hochschulsport display for this day, in five-minute steps. "
-                "The half-hourly table below has the same data."
-            )
+            lede = "Readings from the Hochschulsport display for this day, in five-minute steps."
 
     if lang == "de":
         data_text = (
@@ -521,78 +443,26 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
             "Montag bis Freitag 07:00–23:00 Uhr, am Wochenende 10:00–22:00 Uhr. "
             "Der Sensor meldet gelegentlich noch Werte nach Schluss."
         )
-        if kind == "model":
+        if meta.get("kind") == "model":
             method = (
                 "Die Prognose ist ein Quantil-Gradient-Boosting-Modell. Sie nutzt aktuelle Messwerte, "
-                "Wochentag und Uhrzeit, RWTH-Semestertermine, Feiertage und Wetter. Das Band ist das "
-                "80-%-Prognoseintervall, die gestrichelte Linie der Median."
+                "Wochentag und Uhrzeit, RWTH-Semestertermine, Feiertage und Wetter. "
+                "Die gestrichelte Linie ist der Median."
             )
-        elif kind == "baseline":
+        elif meta.get("kind") == "baseline":
             method = (
                 "Die Prognose nutzt derzeit eine saisonale Basis aus früheren Messwerten, "
-                "RWTH-Semesterterminen und Feiertagen. Das Band ist eine 80-%-Spanne; sobald ein "
-                "trainiertes Modell vorliegt, ersetzt es die Basis."
+                "RWTH-Semesterterminen und Feiertagen. Sobald ein trainiertes Modell vorliegt, "
+                "ersetzt es die Basis."
             )
         else:
-            method = (
-                "Die Prognose entsteht aus früheren Messwerten, Wochentag, Uhrzeit, "
-                "RWTH-Semesterterminen, Feiertagen und Wetter. Das Band zeigt die 80-%-Spanne."
-            )
-        peak_label = (
-            "Prognose-Hoch"
-            if forecast_only
-            else "Tageshoch"
-            if is_today
-            else "Hoch"
+            method = "Die Prognose entsteht aus früheren Messwerten, Wochentag, Uhrzeit und Feiertagen."
+        chart_desc = (
+            f"Liniendiagramm der Personen im RWTH GYM am {pretty_date}, von 06:00 bis Mitternacht. "
+            "Die durchgezogene Linie zeigt Messwerte, die gestrichelte Linie den erwarteten Verlauf."
+            + (" Die senkrechte Markierung zeigt die aktuelle Uhrzeit." if show_now else "")
         )
-        peak_value = f"{peak} um {peak_at}" if peak is not None else "—"
-        average_value = f"{average}" if average is not None else "—"
-        last_week_value = f"{_rounded(last_week.get('average'))}" if last_week.get("average") is not None else "—"
-        quiet_value = f"{quietest} um {quietest_at}" if quietest is not None else "—"
-        stats_note = ""
-        if observed:
-            note = f"{observed} Messwerte"
-            if coverage is not None:
-                note += f", {round(coverage * 100)} % des Tages abgedeckt"
-            stats_note = note
-        if kind == "model" and forecast_time:
-            forecast_note = f"Modellprognose, erstellt um {forecast_time}."
-        elif kind == "baseline" and forecast_time:
-            forecast_note = f"Saisonale Basisprognose, erstellt um {forecast_time}."
-        elif has_forecast:
-            forecast_note = "Prognose aus aktuellen Daten."
-        else:
-            forecast_note = ""
-        chart_summary = ""
-        if forecast_only and peak is not None:
-            chart_summary = (
-                f"Die Prognose erreicht etwa {peak} Personen gegen {peak_at} und ist gegen "
-                f"{best.get('quiet_at', '—')} mit etwa {best_quiet if best_quiet is not None else '—'} Personen am ruhigsten."
-            )
-        elif peak is not None:
-            chart_summary = (
-                f"Die Tagesspitze lag bei {peak} Personen gegen {peak_at}, der Durchschnitt bei "
-                f"{average if average is not None else '—'}."
-            )
-        if has_forecast:
-            chart_desc = (
-                f"Liniendiagramm der Personen im RWTH GYM am {pretty_date}, von 06:00 bis Mitternacht. "
-                f"{chart_summary} Die durchgezogene Linie zeigt Messwerte, die gestrichelte Linie den "
-                "Prognosemedian und das schattierte Band die 80-%-Spanne. "
-                + (
-                    "Die senkrechte Markierung zeigt die aktuelle Uhrzeit. "
-                    if show_now
-                    else ""
-                )
-                + "Mit den Pfeiltasten links und rechts lassen sich Werte auswählen; "
-                "die Tabelle weiter unten enthält dieselben Daten."
-            )
-        else:
-            chart_desc = (
-                f"Liniendiagramm der Personen im RWTH GYM am {pretty_date}, von 06:00 bis Mitternacht. "
-                f"{chart_summary} Die durchgezogene Linie zeigt die Messwerte. "
-                "Die Tabelle weiter unten enthält dieselben Daten."
-            )
+        no_js = "Das Diagramm benötigt JavaScript."
     else:
         data_text = (
             "Gymstats reads the public occupancy display of the RWTH Aachen Hochschulsport and stores "
@@ -602,74 +472,25 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
             "Monday to Friday 07:00–23:00, weekends 10:00–22:00. "
             "The sensor occasionally reports readings just after closing."
         )
-        if kind == "model":
+        if meta.get("kind") == "model":
             method = (
                 "The forecast is a quantile gradient-boosting model. It uses recent readings, weekday "
-                "and time, RWTH term dates, public holidays and weather. The band is the 80% prediction "
-                "interval; the dashed line is the median."
+                "and time, RWTH term dates, public holidays and weather. The dashed line is the median."
             )
-        elif kind == "baseline":
+        elif meta.get("kind") == "baseline":
             method = (
                 "The forecast currently uses a seasonal baseline built from earlier readings, RWTH term "
-                "dates and public holidays. The band is an 80% range; a trained model replaces it when "
-                "one is available."
+                "dates and public holidays. A trained model replaces it when one is available."
             )
         else:
-            method = (
-                "The forecast is built from earlier readings, weekday, time of day, RWTH term dates, "
-                "public holidays and weather. The band is the 80% range."
-            )
-        peak_label = "Forecast peak" if forecast_only else ("Peak today" if is_today else "Peak")
-        peak_value = f"{peak} at {peak_at}" if peak is not None else "—"
-        average_value = f"{average}" if average is not None else "—"
-        last_week_value = f"{_rounded(last_week.get('average'))}" if last_week.get("average") is not None else "—"
-        quiet_value = f"{quietest} at {quietest_at}" if quietest is not None else "—"
-        stats_note = ""
-        if observed:
-            note = f"{observed} readings"
-            if coverage is not None:
-                note += f", {round(coverage * 100)}% of the day covered"
-            stats_note = note
-        if kind == "model" and forecast_time:
-            forecast_note = f"Model forecast generated at {forecast_time}."
-        elif kind == "baseline" and forecast_time:
-            forecast_note = f"Seasonal baseline generated at {forecast_time}."
-        elif has_forecast:
-            forecast_note = "Forecast generated from recent data."
-        else:
-            forecast_note = ""
-        chart_summary = ""
-        if forecast_only and peak is not None:
-            chart_summary = (
-                f"The forecast peaks at about {peak} people around {peak_at} and is quietest around "
-                f"{best.get('quiet_at', '—')} with about {best_quiet if best_quiet is not None else '—'} people."
-            )
-        elif peak is not None:
-            chart_summary = (
-                f"The day peaked at {peak} people around {peak_at}, with an average of "
-                f"{average if average is not None else '—'}."
-            )
-        if has_forecast:
-            chart_desc = (
-                f"Line chart of people in the RWTH GYM on {pretty_date}, from 06:00 to midnight. "
-                f"{chart_summary} The solid line shows observed readings, the dashed line the forecast "
-                "median, and the shaded band the 80% range. "
-                + (
-                    "The vertical marker shows the current time. "
-                    if show_now
-                    else ""
-                )
-                + "Use the left and right arrow keys to inspect values; the half-hourly table below "
-                "has the same data."
-            )
-        else:
-            chart_desc = (
-                f"Line chart of people in the RWTH GYM on {pretty_date}, from 06:00 to midnight. "
-                f"{chart_summary} The solid line shows observed readings. "
-                "The half-hourly table below has the same data."
-            )
+            method = "The forecast is built from earlier readings, weekday, time of day and holidays."
+        chart_desc = (
+            f"Line chart of people in the RWTH GYM on {pretty_date}, from 06:00 to midnight. "
+            "The solid line shows observed readings, the dashed line the expected curve."
+            + (" The vertical marker shows the current time." if show_now else "")
+        )
+        no_js = "The chart needs JavaScript."
 
-    faq_current = ""
     if current_count is not None:
         if lang == "de":
             faq_current = (
@@ -681,51 +502,48 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
                 f"The latest reading at {current.get('at', '—')} shows {round(current_count)} people. "
                 "The display is checked every minute."
             )
-    elif forecast_only and best:
+    elif forecast_only and forecast_summary:
         if lang == "de":
             faq_current = (
                 f"Für {pretty_date} gibt es noch keine Messwerte. Die Prognose erwartet zur Spitze "
-                f"etwa {best_peak if best_peak is not None else '—'} Personen gegen {best.get('peak_at')}."
+                f"etwa {peak} Personen gegen {peak_at}."
             )
         else:
             faq_current = (
                 f"There are no readings for {pretty_date} yet. The forecast expects about "
-                f"{best_peak if best_peak is not None else '—'} people at the peak around {best.get('peak_at')}."
+                f"{peak} people at the peak around {peak_at}."
             )
     elif peak is not None:
         if lang == "de":
-            faq_current = (
-                f"Die Tagesspitze lag bei {peak} Personen gegen {peak_at}; "
-                f"der Durchschnitt bei {average if average is not None else '—'}."
-            )
+            faq_current = f"Die Tagesspitze lag bei {peak} Personen gegen {peak_at}."
         else:
-            faq_current = (
-                f"The day peaked at {peak} people around {peak_at}, with an average of "
-                f"{average if average is not None else '—'}."
-            )
+            faq_current = f"The day peaked at {peak} people around {peak_at}."
     else:
-        faq_current = "Für diesen Tag liegen keine Messwerte vor." if lang == "de" else "There are no readings for this day."
+        faq_current = (
+            "Für diesen Tag liegen keine Messwerte vor."
+            if lang == "de"
+            else "There are no readings for this day."
+        )
 
-    if best:
-        if is_future:
-            faq_quiet = (
-                f"Die Prognose sieht den ruhigsten Zeitpunkt um {best.get('quiet_at')} mit etwa "
-                f"{best_quiet if best_quiet is not None else '—'} Personen."
-                if lang == "de"
-                else f"The forecast is quietest around {best.get('quiet_at')}, with about {best_quiet if best_quiet is not None else '—'} people."
-            )
-        else:
-            faq_quiet = (
-                f"Die Prognose sieht den ruhigsten verbleibenden Zeitpunkt um {best.get('quiet_at')} "
-                f"mit etwa {best_quiet if best_quiet is not None else '—'} Personen."
-                if lang == "de"
-                else f"The forecast is quietest around {best.get('quiet_at')}, with about {best_quiet if best_quiet is not None else '—'} people remaining today."
-            )
-    elif quietest is not None:
+    if visit_visible:
         if lang == "de":
-            faq_quiet = f"Der ruhigste Messwert lag bei {quietest} Personen um {quietest_at}."
+            faq_quiet = (
+                f"Das beste Zeitfenster ist {visit_text}, mit etwa {best_window.get('average')} Personen."
+            )
         else:
-            faq_quiet = f"The quietest reading was {quietest} people around {quietest_at}."
+            faq_quiet = (
+                f"The best visit window is {visit_text}, with about {best_window.get('average')} people."
+            )
+    elif forecast_summary:
+        if lang == "de":
+            faq_quiet = f"Die Prognose ist um {lowest_at} mit etwa {lowest} Personen am ruhigsten."
+        else:
+            faq_quiet = f"The forecast is quietest around {lowest_at}, with about {lowest} people."
+    elif lowest is not None:
+        if lang == "de":
+            faq_quiet = f"Der ruhigste Messwert lag bei {lowest} Personen um {lowest_at}."
+        else:
+            faq_quiet = f"The quietest reading was {lowest} people around {lowest_at}."
     else:
         faq_quiet = (
             "Sobald genug Daten vorliegen, zeigt die Prognose ein ruhigeres Zeitfenster."
@@ -735,11 +553,15 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
 
     faq = [
         {
-            "q": "Wie voll ist das RWTH GYM gerade?" if lang == "de" else "How busy is the RWTH GYM right now?",
+            "q": "Wie voll ist das RWTH GYM gerade?"
+            if lang == "de"
+            else "How busy is the RWTH GYM right now?",
             "a": faq_current,
         },
         {
-            "q": "Wann ist es im RWTH GYM am ruhigsten?" if lang == "de" else "When is the quietest time to visit the RWTH GYM?",
+            "q": "Wann ist es im RWTH GYM am ruhigsten?"
+            if lang == "de"
+            else "When is the quietest time to visit the RWTH GYM?",
             "a": faq_quiet,
         },
         {
@@ -751,7 +573,9 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
             "a": method,
         },
         {
-            "q": "Wann hat das RWTH GYM geöffnet?" if lang == "de" else "What are the RWTH GYM opening hours?",
+            "q": "Wann hat das RWTH GYM geöffnet?"
+            if lang == "de"
+            else "What are the RWTH GYM opening hours?",
             "a": opening_text,
         },
     ]
@@ -766,26 +590,18 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "short_date": short_date,
         "weekday": weekday,
         "weekday_short": weekday_short,
-        "status_prefix": reading["unit"],
         "reading": reading,
         "reading_value": reading["value"],
         "reading_unit": reading["unit"],
         "reading_meta": reading["meta"],
         "reading_kind": reading["kind"],
-        "updated_label": "Letzte Messung" if lang == "de" else "Last reading",
         "peak_label": peak_label,
         "peak_value": peak_value,
-        "average_label": average_label,
-        "average_value": average_value,
-        "last_week_label": f"Letzten {weekday}" if lang == "de" else f"Last {weekday}",
-        "last_week_value": last_week_value,
-        "quiet_label": quiet_label,
-        "quiet_value": quiet_value,
-        "best_label": "Ruhigste Prognose" if lang == "de" else "Quietest forecast",
-        "best_text": _best_sentence(lang, best, past=not (is_today or is_future)) if best else "",
-        "best_visible": bool(best) and (is_today or is_future),
-        "stats_note": stats_note,
-        "forecast_note": forecast_note,
+        "low_label": low_label,
+        "low_value": low_value,
+        "visit_label": visit_label,
+        "visit_text": visit_text,
+        "visit_visible": visit_visible,
         "method": method,
         "data_text": data_text,
         "opening_text": opening_text,
@@ -794,7 +610,6 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "weekdays_short": WEEKDAYS_SHORT[lang],
         "current_count": None if current_count is None else round(current_count),
         "current_at": current.get("at"),
-        "percentile": current.get("percentile"),
         "is_today": is_today,
         "is_future": is_future,
         "forecast_meta": meta,
@@ -802,36 +617,14 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "today_label": "heute" if lang == "de" else "today",
         "chart_heading": "Der Tag im Detail" if lang == "de" else "The day in detail",
         "chart_desc": chart_desc,
-        "chart_hint": (
-            "Tippen oder fokussieren und mit den Pfeiltasten auswählen."
-            if lang == "de"
-            else "Tap the chart, or focus it and use the arrow keys."
-        ),
         "legend_observed": "Gemessen" if lang == "de" else "Observed",
-        "legend_forecast": "Prognose (Median)" if lang == "de" else "Forecast median",
-        "legend_band": "80-%-Band" if lang == "de" else "80% range",
+        "legend_forecast": "Prognose" if lang == "de" else "Forecast",
         "empty_chart": "Keine Messwerte für diesen Tag." if lang == "de" else "No readings for this day.",
-        "no_js": (
-            "Das Diagramm benötigt JavaScript. Die Tabelle weiter unten enthält dieselben Daten."
-            if lang == "de"
-            else "The chart needs JavaScript. The half-hourly table below has the same data."
-        ),
+        "no_js": no_js,
         "about_title": "Über die Daten" if lang == "de" else "About the data",
         "source_heading": "Quelle" if lang == "de" else "Source",
         "forecast_heading": "Prognose" if lang == "de" else "Forecast",
         "hours_heading": "Öffnungszeiten" if lang == "de" else "Opening hours",
-        "data_title": "Messwerte im Halbstundentakt" if lang == "de" else "Half-hourly readings",
-        "data_intro": (
-            "Alle 30 Minuten ein Wert. Die Prognosespalte zeigt den Median."
-            if lang == "de"
-            else "One value every 30 minutes. The forecast column shows the median."
-        ),
-        "table_summary": "Tabelle im Halbstundentakt" if lang == "de" else "Half-hourly table",
-        "table_caption": (
-            f"Personen im RWTH GYM am {pretty_date}, im Halbstundentakt."
-            if lang == "de"
-            else f"People in the RWTH GYM on {pretty_date}, in half-hour steps."
-        ),
         "faq_title": "Fragen" if lang == "de" else "Questions",
         "faq": faq,
         "source_label": "Hochschulsport-Auslastung" if lang == "de" else "Hochschulsport occupancy",
@@ -847,12 +640,11 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "nav": nav,
         "skip_link": nav["skip"],
         "week_nav_label": nav["week"],
-        "prev_week_label": nav["previous_week"],
-        "next_week_label": nav["next_week"],
+        "prev_week_label": nav["previous_day"],
+        "next_week_label": nav["next_day"],
         "lang_switch": nav["switch"],
         "lang_switch_lang": nav["switch_lang"],
         "about_nav": nav["about"],
-        "data_nav": nav["data"],
         "site_nav": nav["site"],
     }
 

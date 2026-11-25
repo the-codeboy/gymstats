@@ -120,11 +120,6 @@ class DayService:
                 "verdict": "closed" if not is_open else gym_data.verdict(percentile, last_value),
                 "stale": (now.replace(tzinfo=None) - last_at.to_pydatetime()).total_seconds() > 600,
             }
-        last_week = None
-        if day >= first_day + timedelta(days=7) and day - timedelta(days=7) <= last_day:
-            previous = self._actual(day - timedelta(days=7))
-            last_week = gym_data.summarize_day(previous, capacity=self.settings.max_capacity)
-
         forecast = None
         forecast_meta = None
         if is_today or is_future:
@@ -138,7 +133,7 @@ class DayService:
                     "kind": cached.get("kind", "baseline"),
                     "origin": cached.get("origin"),
                 }
-        best_time = self._best_time(forecast, now, is_today, day)
+        best_window = self._best_window(forecast, now, is_today, day)
         week = self._week(day, now, first_day, last_day, horizon)
 
         latest, latest_value = db.latest_observation(self.settings.db_path)
@@ -164,8 +159,7 @@ class DayService:
             "forecast_meta": forecast_meta,
             "current": current,
             "stats": stats,
-            "last_week": last_week,
-            "best_time": best_time,
+            "best_window": best_window,
             "week": week,
             "range": {
                 "first": first_day.isoformat(),
@@ -179,36 +173,54 @@ class DayService:
         return payload
 
     @staticmethod
-    def _best_time(
+    def _best_window(
         forecast: list[list[float]] | None, now: datetime, is_today: bool, day: date
     ) -> dict[str, Any] | None:
-        if not forecast:
+        if not forecast or not is_today:
             return None
-        points = forecast
-        if is_today:
-            cutoff = now.replace(tzinfo=None).timestamp() * 1000
-            points = [point for point in forecast if point[0] > cutoff]
         open_hour, close_hour = rwth_calendar.opening_hours_for(day)
         tz = now.tzinfo
         open_min = open_hour * 60
         close_min = close_hour * 60
-        filtered = []
-        for point in points:
+        cutoff = now.replace(tzinfo=None).timestamp() * 1000
+        points = []
+        for point in forecast:
+            if point[0] <= cutoff:
+                continue
             moment = datetime.fromtimestamp(point[0] / 1000, tz)
             minute = moment.hour * 60 + moment.minute
             if open_min <= minute < close_min:
-                filtered.append((point, moment))
-        if not filtered:
+                points.append((point[0], point[2], moment))
+        if len(points) < 3:
             return None
-        best, best_dt = min(filtered, key=lambda item: item[0][2])
-        peak, peak_dt = max(filtered, key=lambda item: item[0][2])
-        return {
-            "quiet_at": best_dt.strftime("%H:%M"),
-            "quiet_value": round(best[2]),
-            "peak_at": peak_dt.strftime("%H:%M"),
-            "peak_value": round(peak[2]),
-            "window_end": filtered[-1][1].strftime("%H:%M"),
-        }
+        # Recommend a contiguous two-hour window with the lowest average
+        # forecast. Only fall back to a shorter window when less than two
+        # hours remain before closing.
+        best: dict[str, Any] | None = None
+        best_score = float("inf")
+        if len(points) >= 12:
+            for start in range(len(points) - 12 + 1):
+                window = points[start : start + 12]
+                score = sum(item[1] for item in window) / len(window)
+                if score < best_score:
+                    best_score = score
+                    best = {
+                        "from": window[0][2].strftime("%H:%M"),
+                        "to": window[-1][2].strftime("%H:%M"),
+                        "average": round(score),
+                        "start": window[0][0],
+                        "end": window[-1][0],
+                    }
+        else:
+            score = sum(item[1] for item in points) / len(points)
+            best = {
+                "from": points[0][2].strftime("%H:%M"),
+                "to": points[-1][2].strftime("%H:%M"),
+                "average": round(score),
+                "start": points[0][0],
+                "end": points[-1][0],
+            }
+        return best
 
     def _week(
         self,
@@ -233,14 +245,14 @@ class DayService:
                     "has_data": first_day <= current <= last_day,
                 }
             )
-        previous_week = monday - timedelta(days=7)
-        next_week = monday + timedelta(days=7)
+        previous_day = day - timedelta(days=1)
+        next_day = day + timedelta(days=1)
         return {
             "start": monday.isoformat(),
             "end": (monday + timedelta(days=6)).isoformat(),
             "days": days,
-            "prev": max(first_day, previous_week).isoformat(),
-            "next": min(horizon, next_week).isoformat(),
-            "can_prev": previous_week >= first_day,
-            "can_next": next_week <= horizon,
+            "prev": max(first_day, previous_day).isoformat(),
+            "next": min(horizon, next_day).isoformat(),
+            "can_prev": previous_day >= first_day,
+            "can_next": next_day <= horizon,
         }

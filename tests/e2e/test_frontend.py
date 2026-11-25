@@ -85,8 +85,11 @@ def _check_page(page: Page, url: str, shot: str, *, mobile: bool = False) -> Non
     assert page.locator("#chart-desc").inner_text().strip()
     assert page.locator(".faq-item").count() >= 5
     assert page.locator(".faq-item p").first.is_visible()
-    assert page.locator(".data-table table tbody tr").count() > 0
     chart_payload = json.loads(page.locator("#initial-data").inner_text())
+    if chart_payload.get("is_today") and chart_payload.get("best_window"):
+        line = page.locator("#visit-line")
+        assert line.is_visible()
+        assert "–" in page.locator("#visit-text").inner_text()
 
     scripts = page.locator('script[type="application/ld+json"]')
     assert scripts.count() == 3
@@ -112,8 +115,7 @@ def _check_page(page: Page, url: str, shot: str, *, mobile: bool = False) -> Non
     svg = page.locator("#chart-svg")
     assert svg.locator("path").count() >= 1
     if chart_payload["forecast"]:
-        assert svg.locator(".forecast-band").count() >= 1
-        assert svg.locator(".forecast-path").count() >= 1
+        assert svg.locator(".forecast-path, .forecast-dot").count() >= 1
     if any(point[1] is not None for point in chart_payload["actual"]):
         # A single reading is drawn as a dot, not a path.
         assert svg.locator(".actual-path, .actual-dot").count() >= 1

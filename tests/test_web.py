@@ -86,8 +86,7 @@ def test_api_today_payload_contract(web) -> None:
         "forecast_meta",
         "current",
         "stats",
-        "last_week",
-        "best_time",
+        "best_window",
         "week",
         "range",
         "updated_at",
@@ -102,8 +101,6 @@ def test_api_today_payload_contract(web) -> None:
     assert payload["current"]["people"] == 77.0
     assert payload["current"]["verdict"] in {"closed", "quieter", "typical", "busier"}
     assert payload["stats"]["observed"] > 0
-    assert payload["last_week"] is not None
-    assert payload["last_week"]["observed"] > 0
     start = datetime.fromtimestamp(payload["window"]["start"] / 1000, settings.tz)
     end = datetime.fromtimestamp(payload["window"]["end"] / 1000, settings.tz)
     assert start.hour == 6 and start.minute == 0
@@ -126,8 +123,6 @@ def test_past_day_payload(web) -> None:
     assert payload["is_future"] is False
     assert payload["current"] is None
     assert payload["forecast"] == []
-    assert payload["last_week"] is not None
-    assert payload["last_week"]["observed"] > 0
     assert payload["stats"]["observed"] > 0
     assert payload["week"]["days"][0]["enabled"] is True
 

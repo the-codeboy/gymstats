@@ -21,7 +21,7 @@ from .cache import ForecastCache, ForecastScheduler
 from .day import DayService
 
 log = logging.getLogger(__name__)
-ASSET_VERSION = os.getenv("GYMSTATS_ASSET_VERSION", "20261125b")
+ASSET_VERSION = os.getenv("GYMSTATS_ASSET_VERSION", "20261125c")
 
 
 def _json_safe(value: Any) -> Any:
@@ -100,31 +100,6 @@ def _parse_date(raw: str | None, settings: Settings) -> date:
         return date.fromisoformat(raw)
     except ValueError:
         abort(400, description="date must be YYYY-MM-DD")
-
-
-def _table_rows(payload: dict[str, Any], settings: Settings) -> list[dict[str, Any]]:
-    actual: dict[int, float | None] = {}
-    for epoch, value in payload.get("actual", []):
-        actual[int(epoch)] = value
-    forecast: dict[int, float] = {}
-    for point in payload.get("forecast", []):
-        forecast[int(point[0])] = point[2]
-    rows = []
-    tz = settings.tz
-    current = datetime.now(tz)
-    for timestamp in sorted(set(actual) | set(forecast)):
-        moment = datetime.fromtimestamp(timestamp / 1000, tz)
-        if moment.minute % 30:
-            continue
-        rows.append(
-            {
-                "time": moment.strftime("%H:%M"),
-                "actual": actual.get(timestamp),
-                "forecast": forecast.get(timestamp),
-                "is_future": moment > current,
-            }
-        )
-    return rows
 
 
 def _not_modified(etag: str, *, cache_control: str, language: str | None = None) -> Response:
@@ -207,7 +182,6 @@ def create_app(
             site_name=seo.SITE_NAME,
             og_image=f"{settings.site_url}/static/og.png?v={ASSET_VERSION}",
             initial_json=initial_json,
-            table_rows=_table_rows(payload, settings),
             asset_version=ASSET_VERSION,
             source_url=seo.SOURCE_URL,
             gym_url=seo.GYM_URL,

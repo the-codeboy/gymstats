@@ -29,17 +29,8 @@
       lastReading: "Last reading",
       at: "at",
       around: "Around",
-      people: "people",
       observed: "people observed",
       expected: "people expected",
-      range: "80% range",
-      modelForecast: "Model forecast generated at",
-      baselineForecast: "Seasonal baseline generated at",
-      recentForecast: "Forecast generated from recent data.",
-      closed: "outside opening hours",
-      typical: (weekday) => `about typical for a ${weekday} at this time`,
-      busier: (percent, weekday) => `busier than ${percent} of recent ${weekday} readings at this time`,
-      quieter: (percent, weekday) => `quieter than ${percent} of recent ${weekday} readings at this time`,
       stale: "reading may be out of date",
       noData: "There is no data for this day.",
     },
@@ -51,17 +42,8 @@
       lastReading: "Letzte Messung",
       at: "um",
       around: "Gegen",
-      people: "Personen",
       observed: "Personen gemessen",
       expected: "Personen erwartet",
-      range: "80-%-Spanne",
-      modelForecast: "Modellprognose, erstellt um",
-      baselineForecast: "Saisonale Basisprognose, erstellt um",
-      recentForecast: "Prognose aus aktuellen Daten.",
-      closed: "außerhalb der Öffnungszeiten",
-      typical: (weekday) => `etwa wie üblich am ${weekday} um diese Zeit`,
-      busier: (percent, weekday) => `voller als ${percent} der letzten Messwerte am ${weekday} um diese Zeit`,
-      quieter: (percent, weekday) => `ruhiger als ${percent} der letzten Messwerte am ${weekday} um diese Zeit`,
       stale: "Messung eventuell veraltet",
       noData: "Für diesen Tag liegen keine Daten vor.",
     },
@@ -122,33 +104,16 @@
     if (!points.length) return null;
     let quiet = points[0];
     let peak = points[0];
-    let total = 0;
     for (const point of points) {
       if (point[1] < quiet[1]) quiet = point;
       if (point[1] > peak[1]) peak = point;
-      total += point[1];
     }
     return {
       quiet_at: timeLabel(quiet[0]),
       quiet_value: quiet[1],
       peak_at: timeLabel(peak[0]),
       peak_value: peak[1],
-      average: total / points.length,
     };
-  }
-
-  function quietestActual(data) {
-    let best = null;
-    for (const entry of data.actual || []) {
-      const epoch = number(entry[0]);
-      const value = number(entry[1]);
-      if (epoch == null || value == null) continue;
-      if (!insideOpenHours(epoch, data.date)) continue;
-      if (!best || value < best.value) best = { epoch, value };
-    }
-    return best
-      ? { quiet_at: timeLabel(best.epoch), quiet_value: best.value }
-      : null;
   }
 
   function timeLabel(epoch) {
@@ -164,30 +129,12 @@
     if (node) node.textContent = text;
   }
 
-  function percentileLine(current) {
-    const verdict = current.verdict || "typical";
-    const percentile = number(current.percentile);
-    if (verdict === "closed") return strings.closed;
-    if (percentile == null) {
-      if (verdict === "busier") return strings.typical(weekday);
-      if (verdict === "quieter") return strings.typical(weekday);
-      return strings.typical(weekday);
-    }
-    const percent = lang === "de" ? `${percentile} %` : `${percentile}%`;
-    if (verdict === "busier") return strings.busier(percent, weekday);
-    if (verdict === "quieter") {
-      const inverse = lang === "de" ? `${100 - percentile} %` : `${100 - percentile}%`;
-      return strings.quieter(inverse, weekday);
-    }
-    return strings.typical(weekday);
-  }
-
   function readingFor(data) {
     const current = data.current || null;
     const stats = data.stats || {};
     const forecast = forecastSummary(data);
     if (data.is_today && current && number(current.people) != null) {
-      let meta = `${strings.lastReading} ${current.at || "—"}, ${percentileLine(current)}`;
+      let meta = `${strings.lastReading} ${current.at || "—"}`;
       if (current.stale) meta += `, ${strings.stale}`;
       return { kind: "current", value: valueLabel(current.people), unit: strings.peopleInGym, meta };
     }
@@ -200,14 +147,11 @@
       };
     }
     if (number(stats.peak) != null) {
-      const average = number(stats.average);
-      let meta = `${strings.at} ${stats.peak_at || "—"}`;
-      if (average != null) meta += `, ${strings.peakHeadcount} ${valueLabel(average)}`;
       return {
         kind: "past",
         value: valueLabel(stats.peak),
         unit: strings.peakHeadcount,
-        meta,
+        meta: `${strings.at} ${stats.peak_at || "—"}`,
       };
     }
     return { kind: "none", value: "—", unit: strings.noReadings, meta: strings.noData };
@@ -245,101 +189,28 @@
     const stats = data.stats || {};
     const forecast = forecastSummary(data);
     const forecastOnly = Boolean(forecast) && (data.is_future || (data.is_today && !data.current));
-    const observed = number(stats.peak);
-    const peak = forecastOnly ? forecast.peak_value : observed;
+    const peak = forecastOnly ? forecast.peak_value : number(stats.peak);
     const peakAt = forecastOnly ? forecast.peak_at : stats.peak_at;
+    const low = forecastOnly ? forecast.quiet_value : number(stats.quietest);
+    const lowAt = forecastOnly ? forecast.quiet_at : stats.quietest_at;
     setText(
       "stat-peak",
       peak == null ? "—" : `${valueLabel(peak)} ${strings.at} ${peakAt || "—"}`,
     );
-    const average = forecastOnly ? forecast.average : number(stats.average);
-    setText("stat-average", average == null ? "—" : valueLabel(average));
-    const lastWeek = data.last_week || {};
     setText(
-      "stat-last-week",
-      number(lastWeek.average) == null ? "—" : valueLabel(lastWeek.average),
-    );
-    const quiet = forecastOnly ? forecast : quietestActual(data);
-    setText(
-      "stat-quiet",
-      quiet == null ? "—" : `${valueLabel(quiet.quiet_value)} ${strings.at} ${quiet.quiet_at}`,
+      "stat-low",
+      low == null ? "—" : `${valueLabel(low)} ${strings.at} ${lowAt || "—"}`,
     );
   }
 
-  function updateBest(data) {
-    const line = document.querySelector(".quiet-line");
+  function updateVisit(data) {
+    const line = document.getElementById("visit-line");
     if (!line) return;
-    const forecast = forecastSummary(data);
-    const visible = Boolean(forecast) && (data.is_today || data.is_future);
+    const window = data.best_window;
+    const visible = Boolean(data.is_today && window);
     line.hidden = !visible;
     if (!visible) return;
-    const text = document.getElementById("best-text");
-    if (text) {
-      text.textContent = `${forecast.quiet_at}, ${
-        lang === "de" ? "etwa" : "about"
-      } ${valueLabel(forecast.quiet_value)} ${strings.people}`;
-    }
-  }
-
-  function forecastNote(data) {
-    const meta = data.forecast_meta;
-    const hasForecast = Array.isArray(data.forecast) && data.forecast.length > 0;
-    if (!hasForecast || !meta) return "";
-    const generated = meta.generated_at ? timeLabel(new Date(meta.generated_at).getTime()) : null;
-    if (meta.kind === "baseline" && generated) {
-      return `${strings.baselineForecast} ${generated}.`;
-    }
-    if (meta.kind === "model" && generated) {
-      return `${strings.modelForecast} ${generated}.`;
-    }
-    return strings.recentForecast;
-  }
-
-  function updateNotes(data) {
-    const stats = data.stats || {};
-    const observed = number(stats.observed) || 0;
-    const coverage = number(stats.coverage);
-    let statsNote = "";
-    if (observed > 0) {
-      statsNote = `${fmtNumber.format(observed)} ${lang === "de" ? "Messwerte" : "readings"}`;
-      if (coverage != null) {
-        statsNote +=
-          lang === "de"
-            ? `, ${Math.round(coverage * 100)} % des Tages abgedeckt`
-            : `, ${Math.round(coverage * 100)}% of the day covered`;
-      }
-    }
-    const note = document.getElementById("stats-note");
-    const statsNode = document.getElementById("stats-note-text");
-    const forecastNode = document.getElementById("forecast-meta");
-    if (statsNode) statsNode.textContent = statsNote;
-    if (forecastNode) forecastNode.textContent = forecastNote(data);
-    if (note) note.hidden = !statsNote && !forecastNote(data);
-  }
-
-  function updateTable(data) {
-    const actualByTime = new Map();
-    for (const point of data.actual || []) {
-      const epoch = number(point[0]);
-      const value = number(point[1]);
-      if (epoch != null && value != null) actualByTime.set(timeLabel(epoch), value);
-    }
-    const forecastByTime = new Map();
-    for (const point of data.forecast || []) {
-      const epoch = number(point[0]);
-      const value = number(point[2]);
-      if (epoch != null && value != null) forecastByTime.set(timeLabel(epoch), value);
-    }
-    document.querySelectorAll(".data-table tbody tr").forEach((row) => {
-      const time = row.querySelector("th");
-      const cells = row.querySelectorAll("td");
-      if (!time || cells.length < 2) return;
-      const key = time.textContent.trim();
-      const actual = actualByTime.get(key);
-      const forecast = forecastByTime.get(key);
-      cells[0].textContent = actual == null ? "—" : valueLabel(actual);
-      cells[1].textContent = forecast == null ? "—" : valueLabel(forecast);
-    });
+    setText("visit-text", `${window.from}–${window.to}`);
   }
 
   let chart = null;
@@ -393,9 +264,6 @@
     }
     if (point.p50 != null) {
       details.push(`${valueLabel(point.p50)} ${strings.expected}`);
-      if (point.p10 != null && point.p90 != null) {
-        details.push(`${strings.range} ${valueLabel(point.p10)}–${valueLabel(point.p90)}`);
-      }
     }
     for (const detail of details) {
       const span = document.createElement("span");
@@ -471,21 +339,14 @@
     const forecastPoints = [];
     for (const point of data.forecast || []) {
       const epoch = number(point[0]);
-      const p10 = number(point[1]);
       const p50 = number(point[2]);
-      const p90 = number(point[3]);
-      if (
-        epoch != null &&
-        p50 != null &&
-        epoch >= range.start &&
-        epoch <= range.end
-      ) {
-        forecastPoints.push([epoch, p10 == null ? p50 : p10, p50, p90 == null ? p50 : p90]);
+      if (epoch != null && p50 != null && epoch >= range.start && epoch <= range.end) {
+        forecastPoints.push([epoch, p50]);
       }
     }
 
     const values = actualPoints.map((point) => point[1]);
-    for (const point of forecastPoints) values.push(point[3]);
+    for (const point of forecastPoints) values.push(point[1]);
     const maxValue = Math.max(50, ...values);
     const yMax = Math.max(100, Math.ceil(maxValue / 50) * 50);
     const xForTime = (epoch) =>
@@ -553,20 +414,11 @@
     }
 
     if (forecastPoints.length >= 2) {
-      const band = el("path", { class: "forecast-band", "clip-path": "url(#chart-plot-clip)" });
-      const lower = forecastPoints.map((point) => `${xForTime(point[0])},${yForValue(point[1])}`);
-      const upper = forecastPoints
-        .slice()
-        .reverse()
-        .map((point) => `${xForTime(point[0])},${yForValue(point[3])}`);
-      band.setAttribute("d", `M${lower.join("L")}L${upper.join("L")}Z`);
-      svg.appendChild(band);
-
       const line = el("path", { class: "forecast-path", "clip-path": "url(#chart-plot-clip)" });
       line.setAttribute(
         "d",
         forecastPoints
-          .map((point, index) => `${index ? "L" : "M"}${xForTime(point[0])},${yForValue(point[2])}`)
+          .map((point, index) => `${index ? "L" : "M"}${xForTime(point[0])},${yForValue(point[1])}`)
           .join(""),
       );
       svg.appendChild(line);
@@ -576,7 +428,7 @@
         el("circle", {
           class: "forecast-dot",
           cx: xForTime(point[0]),
-          cy: yForValue(point[2]),
+          cy: yForValue(point[1]),
           r: 3,
         }),
       );
@@ -664,21 +516,17 @@
 
     const merged = new Map();
     for (const point of actualPoints) {
-      merged.set(point[0], { epoch: point[0], actual: point[1], p10: null, p50: null, p90: null });
+      merged.set(point[0], { epoch: point[0], actual: point[1], p50: null });
     }
     for (const point of forecastPoints) {
       const existing = merged.get(point[0]);
       if (existing) {
-        existing.p10 = point[1];
-        existing.p50 = point[2];
-        existing.p90 = point[3];
+        existing.p50 = point[1];
       } else {
         merged.set(point[0], {
           epoch: point[0],
           actual: null,
-          p10: point[1],
-          p50: point[2],
-          p90: point[3],
+          p50: point[1],
         });
       }
     }
@@ -738,9 +586,7 @@
     updateLiveTag(data);
     updateReading(data);
     updateStats(data);
-    updateBest(data);
-    updateNotes(data);
-    updateTable(data);
+    updateVisit(data);
     draw(data);
   }
 

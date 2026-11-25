@@ -19,8 +19,8 @@ rest of the day.
   someone is using it. HTTP responses are compressed and ETagged.
 - **A real forecast.** The old GAN was replaced by a gradient-boosted quantile
   model (P10/P50/P90) using recent observations, weekly seasonality, RWTH term
-  dates, NRW holidays and Open-Meteo weather. The 80% band is calibrated on a
-  rolling holdout instead of being decorative.
+  dates, NRW holidays and Open-Meteo weather. The page shows the median curve;
+  calibrated quantiles are kept for evaluation, not as a chart band.
 - **A calmer site.** A noticeboard-like layout on concrete-grey paper, Archivo
   display type and one safety-yellow marker. Server-rendered content, a
   hand-drawn SVG chart, no CDN, proper semantics, JSON-LD, canonical/hreflang,
@@ -125,7 +125,7 @@ All settings are environment variables; see `.env.example`.
 4. **Model.** Histogram gradient boosting with quantile loss (0.1/0.5/0.9) and
    recency weights. The median is chosen between the quantile-0.5 and
    squared-error candidates on holdout data. Split-conformal residual
-   quantiles widen the band to the target 80% coverage.
+   quantiles widen the interval to the target 80% coverage for evaluation.
 5. **Evaluation.** Rolling-origin holdout, not random CV. Report MAE, RMSE,
    MASE vs same-weekday last week, pinball loss, interval coverage/width, by
    horizon, weekday/weekend and lecture/break. The training command prints the
@@ -145,10 +145,10 @@ Holdout is the last seven days, with a rolling-origin gap before it:
 | Seasonal profile | 15.11 | 18.34 | 1.499 |
 | Same weekday last week | 10.08 | 13.14 | 1.000 |
 
-The 80% CQR interval covers **88.0%** of holdout rows (width 30.9); on the
+The CQR evaluation interval covers **88.0%** of holdout rows (width 30.9); on the
 stricter four-season rolling-origin backtest coverage is **78.9%** (target 80%),
 with MAE **10.35 / MASE 0.691** versus 14.60 / 0.975 for the seasonal profile
-and 14.63 / 0.978 for last week. Removing forecast weather costs about +0.95
+and 14.63 / 0.978 for last week. These intervals are not shown on the site. Removing forecast weather costs about +0.95
 MAE, so it earns its place; the calendar is retained for term/holiday coverage
 even though its marginal ablation was neutral. `reports/backtest.json` has the
 full fold, ablation and calibration data.

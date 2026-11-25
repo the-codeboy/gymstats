@@ -51,7 +51,6 @@
     <p class="site-context">{{ copy.site_context }}</p>
     <nav class="site-nav" aria-label="{{ copy.site_nav }}">
       <a href="#about">{{ copy.about_nav }}</a>
-      <a href="#data">{{ copy.data_nav }}</a>
       <a href="{{ '/de/' if lang == 'en' else '/' }}{% if not payload.is_today %}?date={{ payload.date }}{% endif %}" lang="{{ copy.lang_switch_lang }}" hreflang="{{ copy.lang_switch_lang }}">{{ copy.lang_switch }}</a>
     </nav>
   </header>
@@ -116,7 +115,7 @@
 
       <figure class="chart-figure" id="chart">
         <div class="chart-plot">
-          <svg id="chart-svg" viewBox="0 0 1000 340" role="img" tabindex="0" preserveAspectRatio="xMidYMid meet" aria-label="{{ copy.chart_heading }}: {{ copy.pretty_date }}" aria-describedby="chart-desc chart-hint"></svg>
+          <svg id="chart-svg" viewBox="0 0 1000 340" role="img" tabindex="0" preserveAspectRatio="xMidYMid meet" aria-label="{{ copy.chart_heading }}: {{ copy.pretty_date }}" aria-describedby="chart-desc"></svg>
           <div class="chart-tooltip" id="chart-tooltip" hidden></div>
         </div>
         <p id="chart-desc" class="visually-hidden">{{ copy.chart_desc }}</p>
@@ -126,35 +125,18 @@
             <li><span class="legend-line legend-observed" aria-hidden="true"></span>{{ copy.legend_observed }}</li>
             {% if payload.forecast %}
             <li><span class="legend-line legend-forecast" aria-hidden="true"></span>{{ copy.legend_forecast }}</li>
-            <li><span class="legend-band" aria-hidden="true"></span>{{ copy.legend_band }}</li>
             {% endif %}
           </ul>
-          <p class="chart-hint" id="chart-hint">{{ copy.chart_hint }}</p>
         </figcaption>
         <noscript><p class="chart-noscript">{{ copy.no_js }}</p></noscript>
       </figure>
 
-      {% if copy.best_visible %}
-      <p class="quiet-line"><strong>{{ copy.best_label }}</strong> <span id="best-text">{{ copy.best_text }}</span></p>
-      {% endif %}
+      <p class="visit-line" id="visit-line"{% if not copy.visit_visible %} hidden{% endif %}><strong>{{ copy.visit_label }}</strong> <span id="visit-text">{{ copy.visit_text }}</span></p>
 
       <dl class="stats">
         <div><dt>{{ copy.peak_label }}</dt><dd id="stat-peak">{{ copy.peak_value }}</dd></div>
-        <div><dt>{{ copy.average_label }}</dt><dd id="stat-average">{{ copy.average_value }}</dd></div>
-        <div><dt>{{ copy.last_week_label }}</dt><dd id="stat-last-week">{{ copy.last_week_value }}</dd></div>
-        <div><dt>{{ copy.quiet_label }}</dt><dd id="stat-quiet">{{ copy.quiet_value }}</dd></div>
+        <div><dt>{{ copy.low_label }}</dt><dd id="stat-low">{{ copy.low_value }}</dd></div>
       </dl>
-      {% if copy.stats_note or copy.forecast_note %}
-      <p class="stats-note" id="stats-note">
-        <span id="stats-note-text">{{ copy.stats_note }}</span>
-        <span id="forecast-meta">{{ copy.forecast_note }}</span>
-      </p>
-      {% else %}
-      <p class="stats-note" id="stats-note" hidden>
-        <span id="stats-note-text"></span>
-        <span id="forecast-meta"></span>
-      </p>
-      {% endif %}
     </section>
 
     <section class="section" id="about" aria-labelledby="about-title">
@@ -165,39 +147,6 @@
           <div><dt>{{ copy.forecast_heading }}</dt><dd>{{ copy.method }}</dd></div>
           <div><dt>{{ copy.hours_heading }}</dt><dd>{{ copy.opening_text }}</dd></div>
         </dl>
-      </div>
-    </section>
-
-    <section class="section" id="data" aria-labelledby="data-title">
-      <div class="section-grid">
-        <div>
-          <h2 id="data-title">{{ copy.data_title }}</h2>
-          <p class="section-intro">{{ copy.data_intro }}</p>
-        </div>
-        <details class="data-table section-body">
-          <summary><span>{{ copy.table_summary }}</span><span class="summary-mark" aria-hidden="true"></span></summary>
-          <div class="table-scroll">
-            <table>
-              <caption>{{ copy.table_caption }}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{{ 'Uhrzeit' if lang == 'de' else 'Time' }}</th>
-                  <th scope="col">{{ 'Gemessen' if lang == 'de' else 'Observed' }}</th>
-                  <th scope="col">{{ 'Prognose' if lang == 'de' else 'Forecast' }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {% for row in table_rows %}
-                <tr{% if row.is_future %} class="is-future"{% endif %}>
-                  <th scope="row">{{ row.time }}</th>
-                  <td>{{ row.actual | round | int if row.actual is not none else '—' }}</td>
-                  <td>{{ row.forecast | round | int if row.forecast is not none else '—' }}</td>
-                </tr>
-                {% endfor %}
-              </tbody>
-            </table>
-          </div>
-        </details>
       </div>
     </section>
 
