@@ -19,3 +19,7 @@ test-results/
 playwright-report/
 .agents/.cache/
 .DS_Store
+
+# local agent skills; not part of the app
+.agents/
+skills-lock.json
