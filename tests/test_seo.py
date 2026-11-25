@@ -135,8 +135,6 @@ def test_copy_today_is_specific_and_bilingual() -> None:
     assert en["reading_unit"] == "people in the RWTH gym"
     assert en["reading_meta"].startswith("Last reading")
     assert de["reading_meta"].startswith("Letzte Messung")
-    assert en["peak_label"] == "Peak today"
-    assert en["low_label"] == "Lowest today"
     assert en["best_visible"] is True
     assert en["best_morning"] == "Morning"
     assert "Tuesday, 24 November 2026" in en["pretty_date"]
@@ -145,16 +143,10 @@ def test_copy_today_is_specific_and_bilingual() -> None:
 def test_past_copy_uses_past_labels_and_open_hours() -> None:
     payload = make_payload("2026-11-10")
     en = seo.copy_for("en", payload)
-    de = seo.copy_for("de", payload)
     assert en["h1"] == "How busy was the RWTH GYM?"
     assert "10 November 2026" in en["title"]
-    assert en["peak_label"] == "Peak"
     assert en["reading_value"] == "120"
     assert en["reading_unit"] == "peak headcount"
-    # 06:55 is before opening; the filtered lowest reading is 07:00.
-    assert en["low_value"] == "80 at 12:00"
-    assert de["low_label"] == "Tief"
-    assert de["low_value"] == "80 um 12:00"
     assert en["best_visible"] is True
 
 
@@ -176,9 +168,11 @@ def test_weekend_quietest_ignores_before_opening() -> None:
             "observed": 3,
             "coverage": 0.3,
         },
+        best_windows={},
     )
-    copy = seo.copy_for("en", payload)
-    assert copy["low_value"] == "15 at 10:00"
+    faq = seo.faq_for("en", payload)
+    quietest = next(item for item in faq if item["q"].startswith("When was the best time"))
+    assert "15 people around 10:00" in quietest["a"]
 
 
 def test_future_copy_uses_forecast_and_filters_preopening() -> None:
@@ -187,9 +181,6 @@ def test_future_copy_uses_forecast_and_filters_preopening() -> None:
     assert copy["h1"] == "How busy will the RWTH GYM be?"
     assert "26 November 2026" in copy["title"]
     assert copy["reading_value"] == "100"
-    assert copy["peak_label"] == "Peak"
-    assert copy["low_label"] == "Forecast low"
-    assert copy["low_value"] == "80 at 12:00"
     assert copy["best_visible"] is True
 
 
@@ -197,9 +188,6 @@ def test_today_without_a_reading_uses_forecast_labels() -> None:
     payload = make_payload("2026-11-25", today=True, current=None, now_hour=0)
     copy = seo.copy_for("en", payload)
     assert copy["reading_kind"] == "forecast"
-    assert copy["peak_label"] == "Peak"
-    assert copy["low_label"] == "Forecast low"
-    assert copy["low_value"] == "80 at 12:00"
     assert copy["best_visible"] is True
 
 

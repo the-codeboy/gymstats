@@ -307,9 +307,6 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
     is_today = bool(payload.get("is_today"))
     is_future = bool(payload.get("is_future"))
     current_count = _count(payload)
-    observed_peak = _rounded(stats.get("peak"))
-    observed_at = stats.get("peak_at") or "—"
-    actual_low = _quietest_actual(payload, day)
     forecast_summary = _forecast_summary(payload, day, is_today) if (is_today or is_future) else None
     forecast_only = bool(forecast_summary) and (
         is_future or (is_today and current_count is None)
@@ -319,27 +316,15 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         peak_at = forecast_summary["peak_at"]
         lowest = _rounded(forecast_summary["quiet_value"])
         lowest_at = forecast_summary["quiet_at"]
-        peak_label = "Hoch" if lang == "de" else "Peak"
-        low_label = "Prognose-Tief" if lang == "de" else "Forecast low"
     else:
-        peak = observed_peak
-        peak_at = observed_at
+        peak = _rounded(stats.get("peak"))
+        peak_at = stats.get("peak_at") or "—"
+        actual_low = _quietest_actual(payload, day)
         lowest = _rounded(actual_low["quiet_value"]) if actual_low else None
         lowest_at = actual_low["quiet_at"] if actual_low else "—"
-        peak_label = ("Tageshoch" if is_today else "Hoch") if lang == "de" else ("Peak today" if is_today else "Peak")
-        low_label = ("Tagestief" if is_today else "Tief") if lang == "de" else ("Lowest today" if is_today else "Lowest")
-    if peak is None:
-        peak_value = "—"
-        peak_count = "—"
-    else:
-        peak_value = f"{peak} um {peak_at}" if lang == "de" else f"{peak} at {peak_at}"
-        peak_count = f"{peak} Personen" if lang == "de" else f"{peak} people"
-    if lowest is None:
-        low_value = "—"
-        low_count = "—"
-    else:
-        low_value = f"{lowest} um {lowest_at}" if lang == "de" else f"{lowest} at {lowest_at}"
-        low_count = f"{lowest} Personen" if lang == "de" else f"{lowest} people"
+    peak_value = "—" if peak is None else (
+        f"{peak} um {peak_at}" if lang == "de" else f"{peak} at {peak_at}"
+    )
 
     best_windows = payload.get("best_windows") or {}
     best_visible = bool(best_windows)
@@ -363,8 +348,8 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         if lang == "de":
             title = f"RWTH GYM Prognose für {short_date} | Gymstats"
             description = (
-                f"Prognose für das RWTH GYM am {short_date}: Spitze {peak_value}, "
-                f"Tief {low_value}. Verlauf im 5-Minuten-Takt."
+                f"Prognose für das RWTH GYM am {short_date}: Spitze {peak_value}. "
+                "Verlauf im 5-Minuten-Takt."
             )
             h1 = "Wie voll wird das RWTH GYM?"
             lede = (
@@ -374,8 +359,8 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         else:
             title = f"RWTH GYM forecast for {short_date} | Gymstats"
             description = (
-                f"Expected RWTH GYM occupancy for {short_date}: peak {peak_value}, "
-                f"low {low_value}. Five-minute forecast curve."
+                f"Expected RWTH GYM occupancy for {short_date}: peak {peak_value}. "
+                "Five-minute forecast curve."
             )
             h1 = "How busy will the RWTH GYM be?"
             lede = (
@@ -421,7 +406,7 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         if lang == "de":
             title = f"RWTH GYM Auslastung am {short_date} | Gymstats"
             description = (
-                f"RWTH GYM Auslastung am {short_date}: Spitze {peak_value}, Tief {low_value}. "
+                f"RWTH GYM Auslastung am {short_date}: Spitze {peak_value}. "
                 "Messwerte im 5-Minuten-Takt."
             )
             h1 = "Wie voll war das RWTH GYM?"
@@ -429,7 +414,7 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         else:
             title = f"RWTH GYM occupancy on {short_date} | Gymstats"
             description = (
-                f"RWTH GYM occupancy on {short_date}: peak {peak_value}, low {low_value}. "
+                f"RWTH GYM occupancy on {short_date}: peak {peak_value}. "
                 "Five-minute readings."
             )
             h1 = "How busy was the RWTH GYM?"
@@ -619,14 +604,6 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "reading_unit": reading["unit"],
         "reading_meta": reading["meta"],
         "reading_kind": reading["kind"],
-        "peak_label": peak_label,
-        "peak_value": peak_value,
-        "peak_time": peak_at,
-        "peak_count": peak_count,
-        "low_label": low_label,
-        "low_value": low_value,
-        "low_time": lowest_at,
-        "low_count": low_count,
         "best_visible": best_visible,
         "best_morning": best_morning,
         "best_noon": best_noon,

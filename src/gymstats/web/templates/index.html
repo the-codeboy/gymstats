@@ -120,10 +120,6 @@
         <p class="best-slot" id="best-{{ key }}" tabindex="0" data-start="{{ window.get('start', '') if window else '' }}" data-end="{{ window.get('end', '') if window else '' }}"{% if not window %} hidden{% endif %}><strong>{{ label }}</strong><span id="best-{{ key }}-range">{{ window.get('from', '') if window else '' }}–{{ window.get('to', '') if window else '' }}</span></p>
         {% endfor %}
       </div>
-
-      <dl class="stats" id="stats"{% if payload.is_today %} hidden{% endif %}>
-        <div><dt>{{ copy.peak_label }}</dt><dd><span class="stat-time" id="stat-peak-time">{{ copy.peak_time }}</span><span class="stat-count" id="stat-peak-count">{{ copy.peak_count }}</span></dd></div>
-      </dl>
     </section>
 
     <section class="section" id="questions" aria-labelledby="faq-title">

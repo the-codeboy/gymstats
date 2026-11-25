@@ -212,21 +212,6 @@
     setText("current-unit", view.unit);
   }
 
-  function updateStats(data) {
-    const block = document.getElementById("stats");
-    if (block) block.hidden = Boolean(data.is_today);
-    if (data.is_today) return;
-    const stats = data.stats || {};
-    const forecast = forecastSummary(data);
-    const forecastOnly = Boolean(forecast) && (data.is_future || (data.is_today && !data.current));
-    const peak = forecastOnly ? forecast.peak_value : number(stats.peak);
-    const peakAt = forecastOnly ? forecast.peak_at : stats.peak_at;
-    const low = forecastOnly ? forecast.quiet_value : number(stats.quietest);
-    const lowAt = forecastOnly ? forecast.quiet_at : stats.quietest_at;
-    setText("stat-peak-time", peakAt || "—");
-    setText("stat-peak-count", peak == null ? "—" : `${valueLabel(peak)} ${lang === "de" ? "Personen" : "people"}`);
-  }
-
   function updateBestWindows(data) {
     const block = document.getElementById("best-times");
     if (!block) return;
@@ -662,7 +647,6 @@
     if (!data) return;
     payload = data;
     updateReading(data);
-    updateStats(data);
     updateBestWindows(data);
     draw(data);
   }
