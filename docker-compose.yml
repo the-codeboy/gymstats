@@ -10,10 +10,11 @@ services:
     ports:
       - "8081:8081"
     environment:
-      # Set this to the public origin, e.g. https://gymstats.example.com
-      GYMSTATS_SITE_URL: "${GYMSTATS_SITE_URL:-http://localhost:8081}"
+      # Override for a different public origin, e.g. https://gymstats.example.com
+      GYMSTATS_SITE_URL: "${GYMSTATS_SITE_URL:-https://gymstats.the-codeboy.com}"
       GYMSTATS_SCHEDULER: "1"
       GYMSTATS_LOG_LEVEL: "${GYMSTATS_LOG_LEVEL:-INFO}"
+      TZ: "Europe/Berlin"
     volumes:
       - "${GYMSTATS_DATA_DIR:-./data}:/data"
     healthcheck:
@@ -34,6 +35,7 @@ services:
     command: ["gymstats-scraper", "--interval", "60"]
     environment:
       GYMSTATS_LOG_LEVEL: "${GYMSTATS_LOG_LEVEL:-INFO}"
+      TZ: "Europe/Berlin"
     volumes:
       - "${GYMSTATS_DATA_DIR:-./data}:/data"
     depends_on:
@@ -53,6 +55,7 @@ services:
     command: ["gymstats-retrain", "--once"]
     environment:
       GYMSTATS_TORCH_DEVICE: "${GYMSTATS_TORCH_DEVICE:-auto}"
+      TZ: "Europe/Berlin"
     volumes:
       - "${GYMSTATS_DATA_DIR:-./data}:/data"
     gpus: all

@@ -249,6 +249,52 @@ def test_structured_data_has_website_application_and_canonical() -> None:
         assert faq["isPartOf"] == {"@id": website["@id"]}
 
 
+def test_website_id_is_language_specific() -> None:
+    payload = make_payload("2026-11-26", future=True)
+    de = seo.json_ld("de", payload, "https://gymstats.example")
+    en = seo.json_ld("en", payload, "https://gymstats.example")
+    assert de[0]["@id"] == "https://gymstats.example/#website"
+    assert en[0]["@id"] == "https://gymstats.example/en/#website"
+    assert de[0]["url"] == "https://gymstats.example/"
+    assert en[0]["url"] == "https://gymstats.example/en/"
+
+
+def test_llms_txt_describes_the_actual_forecast() -> None:
+    payload = make_payload("2026-11-24", today=True)
+    payload["forecast_meta"]["kind"] = "baseline"
+    baseline = seo.llms_txt(payload, "https://gymstats.example")
+    assert "seasonal baseline" in baseline
+    assert "gradient-boosting" not in baseline
+    assert "Open-Meteo" not in baseline
+
+    payload["forecast_meta"]["kind"] = "model"
+    model = seo.llms_txt(payload, "https://gymstats.example")
+    assert "gradient-boosting" in model
+    assert "weather" in model
+
+
+def test_language_switch_labels_target_the_other_language() -> None:
+    payload = make_payload("2026-11-24", today=True)
+    de = seo.copy_for("de", payload)
+    en = seo.copy_for("en", payload)
+    assert de["lang_switch_label"] == "Auf Englisch wechseln"
+    assert en["lang_switch_label"] == "Switch to German"
+    assert "lede" not in de
+    assert "lede" not in en
+
+
+def test_footer_has_weather_attribution_and_legal_links() -> None:
+    payload = make_payload("2026-11-24", today=True)
+    de = seo.copy_for("de", payload)
+    en = seo.copy_for("en", payload)
+    assert de["footer_weather"] == "Wetterdaten:"
+    assert de["imprint_url"] == "/impressum/"
+    assert de["privacy_url"] == "/datenschutz/"
+    assert en["footer_weather"] == "Weather data:"
+    assert en["imprint_url"] == "/en/imprint/"
+    assert en["privacy_url"] == "/en/privacy/"
+
+
 def test_sitemap_is_valid_xml_with_language_alternates() -> None:
     settings = SimpleNamespace(site_url="https://gymstats.example")
     xml = seo.sitemap(settings, "2026-11-24")

@@ -21,6 +21,9 @@ SOURCE_URL = "https://buchung.hsz.rwth-aachen.de/angebote/aktueller_zeitraum/_Au
 GYM_URL = "https://hochschulsport.rwth-aachen.de/cms/hsz/sport/sportanlagen/sportzentrum-koenigshuegel/~jpwb/rwth-gym/"
 CREATOR_URL = "https://the-codeboy.com/"
 REPO_URL = "https://github.com/the-codeboy/gymstats"
+OPEN_METEO_URL = "https://open-meteo.com/"
+COPERNICUS_URL = "https://climate.copernicus.eu/"
+CONTACT_EMAIL = "gymstats@the-codeboy.com"
 TZ = ZoneInfo("Europe/Berlin")
 
 WEEKDAYS = {
@@ -347,10 +350,6 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
                 "Verlauf im 5-Minuten-Takt."
             )
             h1 = "Wie voll wird das RWTH GYM?"
-            lede = (
-                "Eine Prognose aus früheren Messwerten, Semesterterminen der RWTH, Feiertagen "
-                "und Wetterdaten. Die gestrichelte Linie zeigt den erwarteten Verlauf."
-            )
         else:
             title = f"RWTH GYM forecast for {short_date} | Gymstats"
             description = (
@@ -358,10 +357,6 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
                 "Five-minute forecast curve."
             )
             h1 = "How busy will the RWTH GYM be?"
-            lede = (
-                "A forecast built from earlier readings, RWTH term dates, public holidays and weather. "
-                "The dashed line shows the expected curve."
-            )
     elif is_today:
         if lang == "de":
             title = "RWTH GYM: Aktuelle Besucherzahl und Prognose | Gymstats"
@@ -376,10 +371,6 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
                     "und Prognose für die nächsten Stunden."
                 )
             h1 = "Wie voll ist das RWTH GYM gerade?"
-            lede = (
-                "Live-Besucherzahl aus der Anzeige des Hochschulsports, einmal pro Minute aktualisiert. "
-                "Die gestrichelte Linie zeigt die Prognose bis zum Tagesende."
-            )
         else:
             title = "RWTH GYM occupancy: live count and forecast | Gymstats"
             if current_count is not None:
@@ -393,10 +384,6 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
                     "day curve and a forecast for the next hours."
                 )
             h1 = "How busy is the RWTH GYM right now?"
-            lede = (
-                "Live headcount from the Hochschulsport display, checked every minute. "
-                "The dashed line forecasts the rest of the day."
-            )
     else:
         if lang == "de":
             title = f"RWTH GYM am {short_date}: Besucherzahlen im Tagesverlauf | Gymstats"
@@ -405,7 +392,6 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
                 "Besucherzahlen im 5-Minuten-Takt."
             )
             h1 = "Wie voll war das RWTH GYM?"
-            lede = "Aufgezeichnete Besucherzahlen aus der Anzeige des Hochschulsports, im 5-Minuten-Takt."
         else:
             title = f"RWTH GYM occupancy on {short_date} | Gymstats"
             description = (
@@ -413,7 +399,6 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
                 "Five-minute readings."
             )
             h1 = "How busy was the RWTH GYM?"
-            lede = "Readings from the Hochschulsport display for this day, in five-minute steps."
 
     if lang == "de":
         data_text = (
@@ -595,7 +580,6 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "title": title,
         "description": description,
         "h1": h1,
-        "lede": lede,
         "pretty_date": pretty_date,
         "short_date": short_date,
         "reading_value": reading["value"],
@@ -632,13 +616,18 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
             else "Independent project, not affiliated with RWTH Aachen."
         ),
         "footer_credit": "von the-codeboy" if lang == "de" else "by the-codeboy",
+        "footer_weather": "Wetterdaten:" if lang == "de" else "Weather data:",
+        "imprint_label": "Impressum" if lang == "de" else "Imprint",
+        "privacy_label": "Datenschutz" if lang == "de" else "Privacy",
+        "imprint_url": "/impressum/" if lang == "de" else "/en/imprint/",
+        "privacy_url": "/datenschutz/" if lang == "de" else "/en/privacy/",
         "nav": nav,
         "skip_link": nav["skip"],
         "week_nav_label": nav["week"],
         "prev_week_label": nav["previous_day"],
         "next_week_label": nav["next_day"],
         "lang_switch_label": (
-            "Auf Englisch wechseln" if lang == "de" else "Auf Deutsch wechseln"
+            "Auf Englisch wechseln" if lang == "de" else "Switch to German"
         ),
         "theme_to_dark": "Zu Dunkelmodus wechseln" if lang == "de" else "Switch to dark mode",
         "theme_to_light": "Zu Hellmodus wechseln" if lang == "de" else "Switch to light mode",
@@ -660,7 +649,7 @@ def json_ld(
     copy = copy or copy_for(lang, payload)
     canonical = f"{site_url}/" if lang == "de" else f"{site_url}/en/"
     language = "de" if lang == "de" else "en"
-    website_id = f"{site_url}/#website"
+    website_id = f"{canonical}#website"
     application_id = f"{canonical}#application"
     faq_id = f"{canonical}#faq"
     return [
@@ -774,11 +763,24 @@ def llms_txt(payload: dict[str, Any], site_url: str) -> str:
         lines.append(f"- Forecast updated: {generated}")
 
     lines += ["", "## About the data", ""]
+    if meta.get("kind") == "model":
+        forecast_text = (
+            "The forecast is a quantile gradient-boosting model built from recent readings, "
+            "weekday and time of day, RWTH term dates, public holidays and weather when available. "
+            "The chart shows the median forecast. " + weather_data.ATTRIBUTION + "."
+        )
+    elif meta.get("kind") == "baseline":
+        forecast_text = (
+            "The forecast is currently a seasonal baseline built from earlier readings, "
+            "RWTH term dates and public holidays; no trained model is used yet."
+        )
+    else:
+        forecast_text = (
+            "The forecast is built from earlier readings, weekday, time of day and holidays."
+        )
     about = (
         "Gymstats reads the occupancy display once per minute and stores each new reading. "
-        "The forecast is a quantile gradient-boosting model built from recent readings, "
-        "weekday and time of day, RWTH term dates, public holidays and weather. "
-        "The chart shows the median forecast. " + weather_data.ATTRIBUTION + "."
+        + forecast_text
     )
     first = (payload.get("range") or {}).get("first")
     if first:

@@ -50,7 +50,7 @@
     <a class="brand" href="{{ '/' if lang == 'de' else '/en/' }}">Gymstats</a>
     {% if lang == 'de' %}
     <a class="lang-switch" href="/en/{% if not payload.is_today %}?date={{ payload.date }}{% endif %}" hreflang="en" aria-label="{{ copy.lang_switch_label }}">
-      <span class="is-active" lang="de">DE</span>
+      <span class="is-active" lang="de" aria-current="true">DE</span>
       <span class="lang-sep" aria-hidden="true">/</span>
       <span lang="en">EN</span>
     </a>
@@ -58,7 +58,7 @@
     <a class="lang-switch" href="/{% if not payload.is_today %}?date={{ payload.date }}{% endif %}" hreflang="de" aria-label="{{ copy.lang_switch_label }}">
       <span lang="de">DE</span>
       <span class="lang-sep" aria-hidden="true">/</span>
-      <span class="is-active" lang="en">EN</span>
+      <span class="is-active" lang="en" aria-current="true">EN</span>
     </a>
     {% endif %}
     <button class="theme-switch" id="theme-toggle" type="button" aria-label="{{ copy.theme_to_dark }}" data-dark-label="{{ copy.theme_to_dark }}" data-light-label="{{ copy.theme_to_light }}" aria-pressed="false">
@@ -158,11 +158,14 @@
     <div class="footer-note">
       <p class="footer-brand">Gymstats {{ current_year }} · <a href="{{ creator_url }}" rel="noopener noreferrer">{{ copy.footer_credit }}</a></p>
       <p>{{ copy.footer_note }}</p>
+      <p class="footer-weather">{{ copy.footer_weather }} <a href="{{ open_meteo_url }}" rel="noopener noreferrer">Open-Meteo</a> (CC BY 4.0) · ERA5 <a href="{{ copernicus_url }}" rel="noopener noreferrer">Copernicus</a></p>
     </div>
     <nav class="footer-links" aria-label="{{ copy.footer_links_label }}">
       <a href="{{ source_url }}" rel="noopener noreferrer">{{ copy.source_label }}</a>
       <a href="{{ gym_url }}" rel="noopener noreferrer">{{ copy.gym_label }}</a>
       <a href="https://github.com/the-codeboy/gymstats" rel="noopener noreferrer">{{ copy.github_label }}</a>
+      <a href="{{ copy.imprint_url }}">{{ copy.imprint_label }}</a>
+      <a href="{{ copy.privacy_url }}">{{ copy.privacy_label }}</a>
     </nav>
   </footer>
 

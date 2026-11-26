@@ -9,6 +9,7 @@ import math
 import os
 import threading
 from datetime import date, datetime
+from pathlib import Path
 from typing import Any
 
 from flask import (
@@ -27,12 +28,105 @@ from .. import calendar as rwth_calendar
 from .. import db
 from ..config import Settings, get_settings
 from ..forecast.service import ForecastService
-from . import seo
+from . import legal, seo
 from .cache import ForecastCache, ForecastScheduler
 from .day import DayService, scrape_status
 
 log = logging.getLogger(__name__)
-ASSET_VERSION = os.getenv("GYMSTATS_ASSET_VERSION", "20261125ag")
+
+# Bump the version by changing the files, not by editing a date by hand.
+_ASSET_FILES = ("style.css", "app.js", "theme-init.js")
+_STALE_AFTER_SECONDS = 600
+
+
+def _content_asset_version() -> str:
+    static = Path(__file__).resolve().parent / "static"
+    digest = hashlib.sha256()
+    for name in _ASSET_FILES:
+        digest.update((static / name).read_bytes())
+    return digest.hexdigest()[:12]
+
+
+ASSET_VERSION = os.getenv("GYMSTATS_ASSET_VERSION") or _content_asset_version()
+
+CHROME = {
+    "de": {
+        "site_nav": "Seite",
+        "skip_link": "Zum Inhalt springen",
+        "home_label": "Zur Startseite",
+        "lang_switch_label": "Auf Englisch wechseln",
+        "theme_to_dark": "Zu Dunkelmodus wechseln",
+        "theme_to_light": "Zu Hellmodus wechseln",
+        "footer_note": "Unabhängiges Projekt, nicht mit der RWTH Aachen verbunden.",
+        "footer_links_label": "Links",
+        "imprint_label": "Impressum",
+        "imprint_url": "/impressum/",
+        "privacy_label": "Datenschutz",
+        "privacy_url": "/datenschutz/",
+    },
+    "en": {
+        "site_nav": "Site",
+        "skip_link": "Skip to content",
+        "home_label": "Go to today's occupancy",
+        "lang_switch_label": "Switch to German",
+        "theme_to_dark": "Switch to dark mode",
+        "theme_to_light": "Switch to light mode",
+        "footer_note": "Independent project, not affiliated with RWTH Aachen.",
+        "footer_links_label": "Links",
+        "imprint_label": "Imprint",
+        "imprint_url": "/en/imprint/",
+        "privacy_label": "Privacy",
+        "privacy_url": "/en/privacy/",
+    },
+}
+
+ERROR_TEXT = {
+    "de": {
+        400: ("Ungültige Anfrage", "Die Anfrage ist ungültig."),
+        404: (
+            "Seite nicht gefunden",
+            "Diese Seite gibt es nicht. Über die Startseite geht es weiter.",
+        ),
+        500: (
+            "Interner Fehler",
+            "Etwas ist schiefgelaufen. Bitte versuche es später noch einmal.",
+        ),
+        "no_data": (
+            "Keine Daten für dieses Datum",
+            "Für dieses Datum liegen keine Messwerte vor. Wähle über die Startseite einen anderen Tag.",
+        ),
+    },
+    "en": {
+        400: ("Bad request", "The request is not valid."),
+        404: ("Page not found", "This page does not exist. Try the home page."),
+        500: ("Internal error", "Something went wrong. Please try again later."),
+        "no_data": (
+            "No data for this date",
+            "There are no readings for this date. Pick another day from the home page.",
+        ),
+    },
+}
+
+
+def _language_for_path(path: str) -> str:
+    return "en" if path == "/en" or path.startswith("/en/") else "de"
+
+
+def _data_freshness(watermark: dict[str, Any], now: datetime) -> dict[str, Any]:
+    latest = db.parse_timestamp(watermark["max_timestamp"]) if watermark.get("max_timestamp") else None
+    age = None if latest is None else max(0.0, (now.replace(tzinfo=None) - latest).total_seconds())
+    start, end = rwth_calendar.opening_hours_for(now.date())
+    is_open = (
+        now.date() not in rwth_calendar.GYM_CLOSURES
+        and start <= now.hour + now.minute / 60 < end
+    )
+    stale = bool(is_open and (age is None or age >= _STALE_AFTER_SECONDS))
+    return {
+        "latest_observation": latest.isoformat(timespec="seconds") if latest else None,
+        "age_seconds": None if age is None else round(age),
+        "open": is_open,
+        "stale": stale,
+    }
 
 
 def _json_safe(value: Any) -> Any:
@@ -193,12 +287,65 @@ def create_app(
             source_url=seo.SOURCE_URL,
             gym_url=seo.GYM_URL,
             creator_url=seo.CREATOR_URL,
+            open_meteo_url=seo.OPEN_METEO_URL,
+            copernicus_url=seo.COPERNICUS_URL,
             current_year=datetime.now(settings.tz).year,
         )
         response = make_response(html)
         response.set_etag(etag)
         response.headers["Cache-Control"] = cache_control
         response.headers["Content-Language"] = language
+        return response
+
+    def render_legal(lang: str, key: str):
+        content = legal.page(lang, key)
+        canonical_path, other_path = legal.LEGAL_URLS[(lang, key)]
+        html = render_template(
+            "legal.html",
+            lang=lang,
+            page=content,
+            canonical=f"{settings.site_url}{canonical_path}",
+            other_url=other_path,
+            other_lang="en" if lang == "de" else "de",
+            asset_version=ASSET_VERSION,
+            home_url="/" if lang == "de" else "/en/",
+            chrome=CHROME[lang],
+            repo_url=seo.REPO_URL,
+        )
+        response = make_response(html)
+        response.headers["Content-Language"] = lang
+        response.headers["Cache-Control"] = "public, max-age=3600"
+        return response
+
+    def render_error(code: int, error: Exception | None = None):
+        lang = _language_for_path(request.path)
+        text = ERROR_TEXT[lang]
+        no_data = (
+            code == 404
+            and str(getattr(error, "description", "")) == "no data for this date"
+        )
+        title, detail = text["no_data"] if no_data else text.get(code, text[500])
+        other_path = f"/en{request.path}" if lang == "de" else request.path[3:] or "/"
+        other_url = other_path
+        if request.query_string:
+            other_url = f"{other_path}?{request.query_string.decode()}"
+        response = make_response(
+            render_template(
+                "error.html",
+                code=code,
+                title=title,
+                detail=detail,
+                lang=lang,
+                asset_version=ASSET_VERSION,
+                home_url="/" if lang == "de" else "/en/",
+                other_url=other_url,
+                other_lang="en" if lang == "de" else "de",
+                chrome=CHROME[lang],
+                repo_url=seo.REPO_URL,
+            ),
+            code,
+        )
+        response.headers["Content-Language"] = lang
         return response
 
     @app.get("/")
@@ -212,6 +359,22 @@ def create_app(
     @app.get("/de/")
     def home_de():
         return redirect(url_for("home"), code=301)
+
+    @app.get("/impressum/")
+    def impressum():
+        return render_legal("de", "impressum")
+
+    @app.get("/datenschutz/")
+    def datenschutz():
+        return render_legal("de", "datenschutz")
+
+    @app.get("/en/imprint/")
+    def imprint():
+        return render_legal("en", "imprint")
+
+    @app.get("/en/privacy/")
+    def privacy():
+        return render_legal("en", "privacy")
 
     @app.get("/api/day")
     def api_day():
@@ -238,17 +401,15 @@ def create_app(
         except Exception:
             log.exception("health check: database unavailable")
             return {"status": "error", "database": "unavailable"}, 500
-        last_scraped, scrape_error, stale = scrape_status(settings, now)
-        open_hour, close_hour = rwth_calendar.opening_hours_for(now.date())
-        hour = now.hour + now.minute / 60
-        is_open = (
-            now.date() not in rwth_calendar.GYM_CLOSURES
-            and open_hour <= hour < close_hour
-        )
+        last_scraped, scrape_error, scrape_stale = scrape_status(settings, now)
+        data = _data_freshness(watermark, now)
+        stale = data["stale"] or (scrape_stale and data["open"])
         return {
-            "status": "degraded" if stale and is_open else "ok",
+            # A stale feed is still a working server: report it, keep HTTP 200.
+            "status": "degraded" if stale else "ok",
             "time": now.isoformat(timespec="seconds"),
             "database": watermark,
+            "data": data,
             "model_version": service.model_version,
             "forecast_cache": cache.health(),
             "scheduler": "running" if scheduler.running else "off",
@@ -335,13 +496,19 @@ def create_app(
     def bad_request(error):
         if request.path.startswith("/api/"):
             return {"error": str(getattr(error, "description", "bad request"))}, 400
-        return render_template("error.html", code=400, message="Bad request"), 400
+        return render_error(400, error)
 
     @app.errorhandler(404)
     def not_found(error):
         if request.path.startswith("/api/"):
             return {"error": str(getattr(error, "description", "not found"))}, 404
-        return render_template("error.html", code=404, message="No data for this date"), 404
+        return render_error(404, error)
+
+    @app.errorhandler(500)
+    def internal_error(error):
+        if request.path.startswith("/api/"):
+            return {"error": "internal server error"}, 500
+        return render_error(500, error)
 
     @app.after_request
     def security_headers(response: Response):

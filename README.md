@@ -14,7 +14,11 @@ mkdir -p data
 docker compose up -d --build
 ```
 
-The site is then available on <http://localhost:8081>
+The site is then available on <http://localhost:8081>. `GYMSTATS_SITE_URL`
+defaults to `https://gymstats.the-codeboy.com`; set it to your own origin for a
+self-hosted instance. The containers run as UID/GID 1000 and mount
+`${GYMSTATS_DATA_DIR:-./data}` at `/data`, so that directory must be writable by
+the same UID/GID (override with `GYMSTATS_UID`/`GYMSTATS_GID` if needed).
 
 Train a model inside the running stack (the web server picks it up without a
 restart):
@@ -35,4 +39,6 @@ Occupancy data comes from the RWTH Aachen Hochschulsport. Weather data is from
 [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), ERA5 by Copernicus.
 
 Gymstats is an independent project by [the-codeboy](https://the-codeboy.com/)
-and is not affiliated with RWTH Aachen. MIT licensed.
+and is not affiliated with RWTH Aachen. MIT licensed; the bundled Archivo font
+is licensed under the SIL Open Font License 1.1
+(`src/gymstats/web/static/fonts/OFL.txt`).
