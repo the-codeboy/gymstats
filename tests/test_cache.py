@@ -305,6 +305,29 @@ def test_scheduler_start_stop(tmp_path: Path) -> None:
     assert not scheduler.running
 
 
+def test_future_disk_entry_is_stale_and_recomputed(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    service = FakeForecastService()
+    cache = ForecastCache(settings, service, cold_wait=0.2)
+    now = datetime.now(settings.tz)
+    future = CacheEntry(
+        payload={"points": [[0, 1.0, 2.0, 3.0]]},
+        computed_at=now + timedelta(hours=2),
+        model_version="model-v1",
+        date=now.date().isoformat(),
+    )
+    assert not cache.is_fresh(future, now.date(), now)
+
+    with cache._lock:
+        cache._entries[now.date().isoformat()] = future
+    assert cache.get(now.date(), now) is not None
+    assert wait_until(lambda: service.calls == 1)
+    assert wait_until(
+        lambda: cache.peek(now.date()) is not None
+        and cache.peek(now.date()).computed_at <= now
+    )
+
+
 def test_cache_entry_age_handles_naive_timestamps() -> None:
     entry = CacheEntry(
         payload={},

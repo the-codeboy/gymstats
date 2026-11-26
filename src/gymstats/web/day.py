@@ -20,14 +20,53 @@ from .cache import ForecastCache
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 WEEKDAYS_SHORT = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
+HISTORY_DAYS = 30
+SCRAPE_STALE_SECONDS = 10 * 60
 
-def _chart_scale(values: list[float], peaks: dict[date, float]) -> int:
+
+def scrape_status(settings: Settings, now: datetime) -> tuple[datetime | None, str | None, bool]:
+    """Last successful scrape, its error, and whether the data is stale."""
+    raw_last = db.get_meta(settings.db_path, "last_scraped")
+    last: datetime | None = None
+    if raw_last:
+        try:
+            last = datetime.fromisoformat(raw_last)
+        except ValueError:
+            last = None
+        if last is not None:
+            if last.tzinfo is not None:
+                last = last.astimezone(settings.tz).replace(tzinfo=None)
+            last = last.replace(microsecond=0)
+    error = (db.get_meta(settings.db_path, "last_scrape_error") or "").strip() or None
+    if error is not None or last is None:
+        stale = True
+    else:
+        local_now = now.astimezone(settings.tz).replace(tzinfo=None) if now.tzinfo else now
+        stale = (local_now - last).total_seconds() > SCRAPE_STALE_SECONDS
+    return last, error, stale
+
+
+def _forecast_peak(forecast: list[list[float]] | None) -> float | None:
+    values = [
+        float(point[2])
+        for point in forecast or []
+        if len(point) > 2 and point[2] is not None
+    ]
+    return max(values) if values else None
+
+
+def _chart_scale(
+    values: list[float], peaks: dict[date, float], floor: float | None = None
+) -> int:
     if not peaks:
-        return 100
-    peak = max(peaks.values())
-    ranked = sorted(peaks.values())
-    if len(ranked) >= 3 and ranked[-1] >= ranked[-2] * 1.35 and ranked[-1] - ranked[-2] >= 40:
-        peak = min(peak, float(pd.Series(values).quantile(0.95)))
+        peak = floor or 0.0
+    else:
+        peak = max(peaks.values())
+        ranked = sorted(peaks.values())
+        if len(ranked) >= 3 and ranked[-1] >= ranked[-2] * 1.35 and ranked[-1] - ranked[-2] >= 40:
+            peak = min(peak, float(pd.Series(values).quantile(0.95)))
+        if floor is not None:
+            peak = max(peak, floor)
     for step in (100, 150, 200, 300):
         if peak <= step:
             return step
@@ -97,6 +136,8 @@ class DayService:
         if first_day is None or last_day is None:
             return None
         today = now.date()
+        history_floor = today - timedelta(days=HISTORY_DAYS)
+        first_day = max(first_day, history_floor)
         # Forecasts are available for today and the next N days.  The upper
         # bound must not depend on the newest observation: when the scraper is
         # down for a day, tomorrow's week view must still be navigable.
@@ -109,6 +150,8 @@ class DayService:
         stats = gym_data.summarize_day(series)
         is_today = day == today
         is_future = day > today
+        is_closed = day in rwth_calendar.GYM_CLOSURES
+        last_scraped, scrape_error, scrape_stale = scrape_status(self.settings, now)
         observed = series.dropna()
         last_value = float(observed.iloc[-1]) if len(observed) else None
         last_at = observed.index[-1] if len(observed) else None
@@ -121,7 +164,8 @@ class DayService:
                 "people": round(last_value, 1),
                 "at": last_at.strftime("%H:%M"),
                 "verdict": "closed" if not is_open else "typical",
-                "stale": (now.replace(tzinfo=None) - last_at.to_pydatetime()).total_seconds() > 600,
+                "checked_at": last_scraped.strftime("%H:%M") if last_scraped else None,
+                "stale": scrape_stale,
             }
         forecast = None
         forecast_meta = None
@@ -138,7 +182,12 @@ class DayService:
                 }
         best_windows = {} if day < today else self._best_windows(series, forecast, now, is_today, day)
         week = self._week(day, now, first_day, last_day, horizon)
-        week["scale"] = self._week_scale(week, day, forecast)
+        selected_peak = None
+        if is_future or stats.get("peak") is None:
+            selected_peak = _forecast_peak(forecast)
+        if selected_peak is None and stats.get("peak") is not None:
+            selected_peak = float(stats["peak"])
+        week["scale"] = self._week_scale(week, day, forecast, selected_peak=selected_peak)
 
         latest, latest_value = db.latest_observation(self.settings.db_path)
         window_start = datetime(day.year, day.month, day.day, gym_data.DAY_START).replace(
@@ -153,6 +202,7 @@ class DayService:
             "weekday_short": WEEKDAYS_SHORT[day.weekday()],
             "is_today": is_today,
             "is_future": is_future,
+            "is_closed": is_closed,
             "window": {
                 "start": int(window_start.timestamp() * 1000),
                 "end": int(window_end.timestamp() * 1000),
@@ -173,6 +223,8 @@ class DayService:
             },
             "updated_at": latest.isoformat(timespec="minutes") if latest else None,
             "latest_value": latest_value,
+            "last_scraped": last_scraped.isoformat(timespec="seconds") if last_scraped else None,
+            "scrape_error": scrape_error,
             "source": "https://buchung.hsz.rwth-aachen.de/angebote/aktueller_zeitraum/_Auslastung.html",
         }
         return payload
@@ -196,11 +248,11 @@ class DayService:
             return {}
         periods = {
             "morning": (start_min, min(12 * 60, end_min)),
-            "noon": (max(12 * 60, start_min), min(17 * 60, end_min)),
-            "evening": (max(17 * 60, start_min), end_min),
+            "noon": (max(12 * 60, start_min), min(16 * 60, end_min)),
+            "evening": (max(16 * 60, start_min), end_min),
         }
         tz = now.tzinfo
-        cutoff = now.replace(tzinfo=None).timestamp() * 1000
+        cutoff = int(now.timestamp() * 1000)
         actual_points = []
         for timestamp, value in series.dropna().items():
             epoch = gym_data.epoch_ms(timestamp, tz)
@@ -262,7 +314,6 @@ class DayService:
                 "average": round(score),
                 "start": start_epoch,
                 "end": end_epoch,
-                "source": "observed" if window[0][0] <= cutoff or not forecast else "forecast",
                 "past": bool(not forecast or (is_today and window[-1][0] <= cutoff)),
             }
 
@@ -281,7 +332,6 @@ class DayService:
                     6,
                 )
                 if chosen is not None:
-                    chosen["source"] = "typical"
                     chosen["past"] = True
             if chosen is not None:
                 # An observed window is historical even when today is selected.
@@ -295,12 +345,14 @@ class DayService:
         week: dict[str, Any],
         selected: date,
         forecast: list[list[float]] | None,
+        selected_peak: float | None = None,
     ) -> int:
         """One chart scale for the visible week, with fixed steps.
 
         Daily peaks set the scale.  A single freak peak is capped at the
         week's 95th percentile so it clips instead of flattening every other
-        day in the chart.
+        day in the chart.  The selected day is never clipped: its displayed
+        peak is a floor after the outlier cap.
         """
         start = datetime.fromisoformat(week["start"])
         end = datetime.fromisoformat(week["end"]) + timedelta(days=1)
@@ -315,7 +367,8 @@ class DayService:
                 continue
             values.append(value)
             peaks[selected] = max(peaks.get(selected, 0.0), value)
-        return _chart_scale(values, peaks)
+        floor = selected_peak if selected_peak is not None else peaks.get(selected)
+        return _chart_scale(values, peaks, floor=floor)
 
     def _week(
         self,

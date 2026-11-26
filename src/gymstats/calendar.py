@@ -73,7 +73,6 @@ GYM_CLOSURES: frozenset[date] = frozenset(
     {
         date(2024, 12, 24), date(2024, 12, 25), date(2024, 12, 26),
         date(2025, 1, 1), date(2025, 2, 27), date(2025, 3, 3),
-        *[date(2025, 8, d) for d in range(1, 8)],
         date(2025, 12, 24), date(2025, 12, 25), date(2025, 12, 26), date(2025, 12, 31),
         date(2026, 1, 1), date(2026, 2, 12), date(2026, 2, 16),
         date(2026, 12, 24), date(2026, 12, 25), date(2026, 12, 26), date(2026, 12, 31),

@@ -74,7 +74,9 @@ def test_carnival_from_easter():
 
 
 def test_closures_and_new_year():
-    assert calendar.daily_flags(date(2025, 8, 4))["gym_closed"] == 1
+    # The first week of August 2025 has normal readings in the archive.
+    for day in range(1, 8):
+        assert calendar.daily_flags(date(2025, 8, day))["gym_closed"] == 0
     assert calendar.daily_flags(date(2025, 8, 8))["gym_closed"] == 0
     assert calendar.daily_flags(date(2025, 12, 31))["gym_closed"] == 1
     assert calendar.daily_flags(date(2026, 1, 1))["gym_closed"] == 1

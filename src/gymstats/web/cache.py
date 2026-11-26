@@ -314,9 +314,9 @@ class ForecastCache:
             return False
         age = entry.age_seconds(now, self._monotonic())
         if age < 0:
-            # Wall-clock changes (or a disk entry from the future) should not
-            # make us recompute in a loop.
-            return True
+            # A disk entry from the future means the wall clock jumped; it
+            # cannot be trusted as fresh, so recompute it once.
+            return False
         return age < self.ttl_for(day, now)
 
     def is_fresh(self, entry: CacheEntry | None, day: date, now: datetime) -> bool:

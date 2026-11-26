@@ -1,15 +1,20 @@
 from __future__ import annotations
 
 import gzip
+import os
+import time as time_module
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
+from gymstats import calendar as rwth_calendar
+from gymstats import data as gym_data
 from gymstats import db
 from gymstats.config import Settings
 from gymstats.web.app import create_app
-from gymstats.web.day import _chart_scale
+from gymstats.web.day import DayService, _chart_scale
 
 
 def make_settings(tmp_path: Path, **overrides) -> Settings:
@@ -82,6 +87,179 @@ def test_chart_scale_uses_fixed_steps_and_caps_outliers() -> None:
     assert _chart_scale(values, peaks) == 100
 
 
+def test_chart_scale_never_clips_the_selected_peak() -> None:
+    values = [100.0] * 40 + [200.0]
+    peaks = {
+        date(2026, 11, 23): 100.0,
+        date(2026, 11, 24): 100.0,
+        date(2026, 11, 25): 197.0,
+    }
+    assert _chart_scale(values, peaks) == 100
+    assert _chart_scale(values, peaks, 197) == 200
+    assert _chart_scale([], {date(2026, 11, 25): 197.0}, floor=197) == 200
+
+
+def test_best_window_periods_split_at_16(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    service = DayService(settings, None, None)  # type: ignore[arg-type]
+    day = date(2026, 7, 1)
+    now = datetime(2026, 7, 1, 12, 0, tzinfo=settings.tz)
+    forecast = [
+        [
+            gym_data.epoch_ms(
+                datetime(day.year, day.month, day.day, 16, minute), settings.tz
+            ),
+            0.0,
+            10.0,
+            10.0,
+        ]
+        for minute in range(0, 35, 5)
+    ]
+    windows = service._best_windows(pd.Series(dtype="float64"), forecast, now, False, day)
+    assert "noon" not in windows
+    assert windows["evening"]["from"] == "16:00"
+
+
+def test_best_window_cutoff_does_not_depend_on_process_timezone(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    service = DayService(settings, None, None)  # type: ignore[arg-type]
+    day = date(2026, 7, 1)
+    now = datetime(2026, 7, 1, 12, 0, tzinfo=settings.tz)
+    forecast = [
+        [
+            gym_data.epoch_ms(
+                datetime(day.year, day.month, day.day, 12 + minute // 60, minute % 60),
+                settings.tz,
+            ),
+            0.0,
+            10.0 if minute < 60 else 100.0,
+            10.0 if minute < 60 else 100.0,
+        ]
+        for minute in range(0, 240, 5)
+    ]
+
+    def run(tz_name: str) -> dict:
+        previous = os.environ.get("TZ")
+        os.environ["TZ"] = tz_name
+        time_module.tzset()
+        try:
+            return service._best_windows(
+                pd.Series(dtype="float64"), forecast, now, True, day
+            )
+        finally:
+            if previous is None:
+                os.environ.pop("TZ", None)
+            else:
+                os.environ["TZ"] = previous
+            time_module.tzset()
+
+    berlin = run("Europe/Berlin")
+    utc = run("UTC")
+    assert berlin == utc
+    assert "noon" in berlin
+
+
+def test_history_is_limited_to_30_calendar_days(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    now = seed_database(settings, days=40)
+    app = create_app(settings, start_scheduler=False)
+    client = app.test_client()
+    try:
+        today = now.date()
+        floor = today - timedelta(days=30)
+        response = client.get(f"/api/day?date={floor.isoformat()}")
+        assert response.status_code == 200
+        payload = response.get_json()
+        assert payload["range"]["first"] == floor.isoformat()
+        assert payload["week"]["prev"] == floor.isoformat()
+        assert payload["week"]["can_prev"] is False
+        for item in payload["week"]["days"]:
+            if date.fromisoformat(item["date"]) < floor:
+                assert item["enabled"] is False
+
+        older = today - timedelta(days=31)
+        assert client.get(f"/api/day?date={older.isoformat()}").status_code == 404
+        assert client.get(f"/?date={older.isoformat()}").status_code == 404
+    finally:
+        app.extensions["gymstats"]["cache"].wait_idle(10.0)
+
+
+def test_closed_day_payload_flags_the_closure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = make_settings(tmp_path)
+    now = seed_database(settings, days=2)
+    today = now.date()
+    monkeypatch.setattr(rwth_calendar, "GYM_CLOSURES", frozenset({today}))
+    app = create_app(settings, start_scheduler=False)
+    client = app.test_client()
+    try:
+        payload = client.get("/api/day").get_json()
+        assert payload["is_closed"] is True
+        assert payload["best_windows"] == {}
+    finally:
+        app.extensions["gymstats"]["cache"].wait_idle(10.0)
+
+
+def test_current_freshness_uses_the_last_successful_scrape(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    now = seed_database(settings, days=3)
+    stale_at = (now - timedelta(minutes=11)).replace(tzinfo=None, microsecond=0)
+    db.set_meta(settings.db_path, "last_scraped", stale_at.isoformat(timespec="seconds"))
+    db.set_meta(settings.db_path, "last_scrape_error", "")
+    app = create_app(settings, start_scheduler=False)
+    client = app.test_client()
+    try:
+        payload = client.get("/api/day").get_json()
+        assert payload["current"]["checked_at"] == stale_at.strftime("%H:%M")
+        assert payload["current"]["stale"] is True
+        assert payload["last_scraped"] == stale_at.isoformat(timespec="seconds")
+        assert payload["scrape_error"] is None
+        assert payload["is_closed"] is False
+
+        fresh_at = (now - timedelta(minutes=5)).replace(tzinfo=None, microsecond=0)
+        db.set_meta(settings.db_path, "last_scraped", fresh_at.isoformat(timespec="seconds"))
+        payload = client.get("/api/day").get_json()
+        assert payload["current"]["checked_at"] == fresh_at.strftime("%H:%M")
+        assert payload["current"]["stale"] is False
+
+        db.set_meta(settings.db_path, "last_scrape_error", "RuntimeError: boom")
+        payload = client.get("/api/day").get_json()
+        assert payload["current"]["stale"] is True
+        assert payload["scrape_error"] == "RuntimeError: boom"
+    finally:
+        app.extensions["gymstats"]["cache"].wait_idle(10.0)
+
+
+def test_health_degrades_when_scraping_is_stale_during_opening_hours(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = make_settings(tmp_path)
+    seed_database(settings, days=2)
+    now = datetime.now(settings.tz)
+    stale_at = (now - timedelta(minutes=11)).replace(tzinfo=None, microsecond=0)
+    db.set_meta(settings.db_path, "last_scraped", stale_at.isoformat(timespec="seconds"))
+    db.set_meta(settings.db_path, "last_scrape_error", "")
+    monkeypatch.setattr(rwth_calendar, "GYM_CLOSURES", frozenset())
+    monkeypatch.setattr(rwth_calendar, "opening_hours_for", lambda _day: (0.0, 24.0))
+    app = create_app(settings, start_scheduler=False)
+    client = app.test_client()
+    try:
+        response = client.get("/api/health")
+        assert response.status_code == 200
+        payload = response.get_json()
+        assert payload["status"] == "degraded"
+        assert payload["stale"] is True
+        assert payload["last_scraped"] == stale_at.isoformat(timespec="seconds")
+        assert payload["last_scrape_error"] is None
+
+        fresh_at = datetime.now(settings.tz).replace(tzinfo=None, microsecond=0)
+        db.set_meta(settings.db_path, "last_scraped", fresh_at.isoformat(timespec="seconds"))
+        assert client.get("/api/health").get_json()["status"] == "ok"
+    finally:
+        app.extensions["gymstats"]["cache"].wait_idle(10.0)
+
+
 def test_api_today_payload_contract(web) -> None:
     settings, _, client, now = web
     response = client.get("/api/day")
@@ -93,6 +271,7 @@ def test_api_today_payload_contract(web) -> None:
         "weekday_short",
         "is_today",
         "is_future",
+        "is_closed",
         "window",
         "now",
         "actual",
@@ -105,14 +284,19 @@ def test_api_today_payload_contract(web) -> None:
         "range",
         "updated_at",
         "latest_value",
+        "last_scraped",
+        "scrape_error",
         "source",
     ):
         assert key in payload
     assert payload["date"] == now.date().isoformat()
     assert payload["is_today"] is True
     assert payload["is_future"] is False
+    assert payload["is_closed"] is False
     assert payload["current"] is not None
     assert payload["current"]["people"] == 77.0
+    assert "checked_at" in payload["current"]
+    assert "stale" in payload["current"]
     assert payload["current"]["verdict"] in {"closed", "quieter", "typical", "busier"}
     assert payload["stats"]["observed"] > 0
     start = datetime.fromtimestamp(payload["window"]["start"] / 1000, settings.tz)
@@ -287,7 +471,10 @@ def test_static_assets_are_immutable(web) -> None:
 
 
 def test_health_endpoint(web) -> None:
-    _, _, client, _ = web
+    settings, _, client, _ = web
+    now = datetime.now(settings.tz).replace(tzinfo=None, microsecond=0)
+    db.set_meta(settings.db_path, "last_scraped", now.isoformat(timespec="seconds"))
+    db.set_meta(settings.db_path, "last_scrape_error", "")
     response = client.get("/api/health")
     assert response.status_code == 200
     payload = response.get_json()
@@ -296,6 +483,9 @@ def test_health_endpoint(web) -> None:
     assert payload["model_version"] == "baseline"
     assert payload["database"]["max_rowid"] > 0
     assert "forecast_cache" in payload
+    assert payload["stale"] is False
+    assert payload["last_scraped"] == now.isoformat(timespec="seconds")
+    assert payload["last_scrape_error"] is None
     assert response.headers["Cache-Control"] == "no-store"
 
 
