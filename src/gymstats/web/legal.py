@@ -68,13 +68,14 @@ LEGAL_PAGES: dict[str, dict[str, dict[str, Any]]] = {
                     ),
                 },
                 {
-                    "heading": "localStorage im Browser",
+                    "heading": "Browser-Speicher",
                     "paragraphs": (
-                        "Die gewählten Einstellungen für Design (hell/dunkel) und Sprache werden im "
-                        "localStorage des Browsers gespeichert (Schlüssel gymstats-theme und "
-                        "gymstats-lang). Sie bleiben auf dem Gerät und werden nicht an den Server "
-                        "übertragen. Die Einträge lassen sich jederzeit über die Browsereinstellungen "
-                        "löschen.",
+                        "Die gewählte Darstellung (hell/dunkel) wird im localStorage des Browsers "
+                        "gespeichert (Schlüssel gymstats-theme). Für die einmalige Spracherkennung "
+                        "auf der Startseite wird ein Marker im sessionStorage gesetzt (Schlüssel "
+                        "gymstats-lang-auto). Beides bleibt auf dem Gerät und wird nicht an den "
+                        "Server übertragen; die Einträge lassen sich jederzeit über die "
+                        "Browsereinstellungen löschen.",
                         "Gymstats setzt keine Cookies.",
                     ),
                 },
@@ -160,12 +161,13 @@ LEGAL_PAGES: dict[str, dict[str, dict[str, Any]]] = {
                     ),
                 },
                 {
-                    "heading": "Browser localStorage",
+                    "heading": "Browser storage",
                     "paragraphs": (
-                        "The selected theme (light/dark) and language are stored in the browser's "
-                        "localStorage (keys gymstats-theme and gymstats-lang). They stay on your "
-                        "device and are not sent to the server. You can remove them at any time via "
-                        "your browser settings.",
+                        "The selected theme (light/dark) is stored in the browser's localStorage "
+                        "(key gymstats-theme). A one-time language detection on the home page sets a "
+                        "marker in sessionStorage (key gymstats-lang-auto). Both stay on your device "
+                        "and are not sent to the server; you can remove them at any time via your "
+                        "browser settings.",
                         "Gymstats sets no cookies.",
                     ),
                 },

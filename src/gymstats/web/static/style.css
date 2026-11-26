@@ -322,7 +322,27 @@ main {
   color: var(--line-strong);
 }
 
-.reading.is-none .reading-number {
+.reading-meta {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.reading-freshness {
+  white-space: nowrap;
+}
+
+.reading-stale {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.reading.is-none .reading-number,
+.reading.is-closed .reading-number {
   color: var(--muted);
 }
 

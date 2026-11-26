@@ -184,7 +184,7 @@
   }
 
   function isClosed(data) {
-    return Boolean(data.is_closed) || Boolean(data.current && data.current.verdict === "closed");
+    return Boolean(data.is_closed);
   }
 
   function dayTitle(data) {
@@ -410,17 +410,10 @@
     if (caption) caption.hidden = !observed && !forecast;
   }
 
-  function bestTitle(data) {
-    if (data.is_today || data.is_future) {
-      return lang === "de" ? "Beste Trainingszeit" : "Best time to go";
-    }
-    return lang === "de" ? "Beste Trainingszeit damals" : "Best time that day";
-  }
-
   function updateBestWindows(data) {
     const block = document.getElementById("best-times");
     if (!block) return;
-    setText("best-title", bestTitle(data));
+    setText("best-title", lang === "de" ? "Beste Trainingszeit" : "Best time to go");
     const windows = data.best_windows || {};
     let any = false;
     for (const key of ["morning", "noon", "evening"]) {

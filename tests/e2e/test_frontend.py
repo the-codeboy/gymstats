@@ -71,9 +71,7 @@ def _forecast_in_open_hours(payload: dict) -> bool:
 
 
 def _closed(payload: dict) -> bool:
-    return bool(payload.get("is_closed")) or bool(
-        (payload.get("current") or {}).get("verdict") == "closed"
-    )
+    return bool(payload.get("is_closed"))
 
 
 def _expected_title(payload: dict, lang: str) -> str:
@@ -187,11 +185,7 @@ def _check_page(page: Page, url: str, shot: str, *, mobile: bool = False) -> Non
         assert visible_slots.count() >= 1
         assert "–" in visible_slots.first.inner_text()
         german = page.locator("html").get_attribute("lang") == "de"
-        expected_title = (
-            "Beste Trainingszeit" if german else "Best time to go"
-        ) if chart_payload["is_today"] or chart_payload["is_future"] else (
-            "Beste Trainingszeit damals" if german else "Best time that day"
-        )
+        expected_title = "Beste Trainingszeit" if german else "Best time to go"
         assert page.locator("#best-title").inner_text() == expected_title
         for key in ("morning", "noon", "evening"):
             window = chart_payload["best_windows"].get(key)
