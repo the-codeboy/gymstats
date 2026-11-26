@@ -1,0 +1,209 @@
+"""Imprint and privacy copy for the private Gymstats site.
+
+The content is intentionally factual: the site has no accounts, no analytics
+and no cookies beyond the visitor's own browser storage.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from .seo import CONTACT_EMAIL, REPO_URL
+
+LEGAL_PAGES: dict[str, dict[str, dict[str, Any]]] = {
+    "de": {
+        "impressum": {
+            "title": "Impressum",
+            "description": "Anbieterangaben und Kontakt für Gymstats.",
+            "intro": "Gymstats ist ein privates, nicht-kommerzielles Projekt.",
+            "sections": (
+                {
+                    "heading": "Anbieter",
+                    "paragraphs": (
+                        "the-codeboy",
+                        f"E-Mail: {CONTACT_EMAIL}",
+                    ),
+                },
+                {
+                    "heading": "Projekt",
+                    "paragraphs": (
+                        "Gymstats zeigt die Auslastung des RWTH GYM in Aachen und eine kurze Prognose.",
+                        f"Quellcode: {REPO_URL}",
+                    ),
+                },
+                {
+                    "heading": "Hinweis",
+                    "paragraphs": (
+                        "Dieses Angebot ist unabhängig und steht in keiner Verbindung zur RWTH Aachen.",
+                    ),
+                },
+            ),
+        },
+        "datenschutz": {
+            "title": "Datenschutz",
+            "description": "Welche Daten beim Besuch von Gymstats anfallen und wie sie verarbeitet werden.",
+            "intro": "Diese Seite beschreibt, welche Daten beim Besuch von Gymstats anfallen.",
+            "sections": (
+                {
+                    "heading": "Verantwortlich",
+                    "paragraphs": (
+                        "the-codeboy",
+                        f"E-Mail: {CONTACT_EMAIL}",
+                    ),
+                },
+                {
+                    "heading": "Server-Logs",
+                    "paragraphs": (
+                        "Der Hosting-Anbieter verarbeitet beim Aufruf technische Zugriffsdaten wie "
+                        "IP-Adresse, Datum und Uhrzeit, aufgerufene URL, Referrer und User-Agent. "
+                        "Diese Daten dienen dem sicheren Betrieb und der Fehleranalyse und werden "
+                        "nicht für Werbung oder Profilbildung genutzt.",
+                    ),
+                },
+                {
+                    "heading": "Keine Analyse oder Werbung",
+                    "paragraphs": (
+                        "Gymstats setzt keine Analyse-, Werbe- oder Tracking-Dienste ein und legt "
+                        "keine Benutzerkonten an.",
+                    ),
+                },
+                {
+                    "heading": "localStorage im Browser",
+                    "paragraphs": (
+                        "Die gewählten Einstellungen für Design (hell/dunkel) und Sprache werden im "
+                        "localStorage des Browsers gespeichert (Schlüssel gymstats-theme und "
+                        "gymstats-lang). Sie bleiben auf dem Gerät und werden nicht an den Server "
+                        "übertragen. Die Einträge lassen sich jederzeit über die Browsereinstellungen "
+                        "löschen.",
+                        "Gymstats setzt keine Cookies.",
+                    ),
+                },
+                {
+                    "heading": "Wetterdaten",
+                    "paragraphs": (
+                        "Der Server ruft Wetterdaten von Open-Meteo ab; die historischen Daten stammen "
+                        "aus ERA5 von Copernicus. Dabei werden die Koordinaten des RWTH GYM übertragen, "
+                        "keine personenbezogenen Besucherdaten.",
+                    ),
+                },
+                {
+                    "heading": "Externe Links",
+                    "paragraphs": (
+                        "Die Seite verlinkt auf Angebote Dritter, etwa GitHub, den Hochschulsport der "
+                        "RWTH Aachen, Open-Meteo und the-codeboy.com. Für die Datenverarbeitung auf "
+                        "diesen Seiten gelten deren Datenschutzhinweise.",
+                    ),
+                },
+                {
+                    "heading": "Rechte",
+                    "paragraphs": (
+                        "Bei Fragen zur Verarbeitung personenbezogener Daten oder zu Auskunft, "
+                        f"Berichtigung und Löschung genügt eine E-Mail an {CONTACT_EMAIL}.",
+                    ),
+                },
+            ),
+        },
+    },
+    "en": {
+        "imprint": {
+            "title": "Imprint",
+            "description": "Provider details and contact for Gymstats.",
+            "intro": "Gymstats is a private, non-commercial project.",
+            "sections": (
+                {
+                    "heading": "Provider",
+                    "paragraphs": (
+                        "the-codeboy",
+                        f"Email: {CONTACT_EMAIL}",
+                    ),
+                },
+                {
+                    "heading": "Project",
+                    "paragraphs": (
+                        "Gymstats shows occupancy for the RWTH GYM in Aachen together with a short forecast.",
+                        f"Source code: {REPO_URL}",
+                    ),
+                },
+                {
+                    "heading": "Note",
+                    "paragraphs": (
+                        "This site is independent and not affiliated with RWTH Aachen.",
+                    ),
+                },
+            ),
+        },
+        "privacy": {
+            "title": "Privacy",
+            "description": "What data is processed when visiting Gymstats and how it is used.",
+            "intro": "This page explains what data is processed when you visit Gymstats.",
+            "sections": (
+                {
+                    "heading": "Controller",
+                    "paragraphs": (
+                        "the-codeboy",
+                        f"Email: {CONTACT_EMAIL}",
+                    ),
+                },
+                {
+                    "heading": "Server logs",
+                    "paragraphs": (
+                        "The hosting provider processes technical access data such as IP address, "
+                        "date and time, requested URL, referrer and user agent. This data is used for "
+                        "secure operation and error analysis, not for advertising or profiling.",
+                    ),
+                },
+                {
+                    "heading": "No analytics or advertising",
+                    "paragraphs": (
+                        "Gymstats uses no analytics, advertising or tracking services and has no user "
+                        "accounts.",
+                    ),
+                },
+                {
+                    "heading": "Browser localStorage",
+                    "paragraphs": (
+                        "The selected theme (light/dark) and language are stored in the browser's "
+                        "localStorage (keys gymstats-theme and gymstats-lang). They stay on your "
+                        "device and are not sent to the server. You can remove them at any time via "
+                        "your browser settings.",
+                        "Gymstats sets no cookies.",
+                    ),
+                },
+                {
+                    "heading": "Weather data",
+                    "paragraphs": (
+                        "The server requests weather data from Open-Meteo; historical data comes from "
+                        "ERA5 by Copernicus. Only the coordinates of the RWTH GYM are sent, no "
+                        "personal visitor data.",
+                    ),
+                },
+                {
+                    "heading": "External links",
+                    "paragraphs": (
+                        "This site links to third-party offers such as GitHub, the RWTH Aachen "
+                        "Hochschulsport, Open-Meteo and the-codeboy.com. Their privacy notices apply "
+                        "to data processed on those sites.",
+                    ),
+                },
+                {
+                    "heading": "Your rights",
+                    "paragraphs": (
+                        "For questions about personal data or to request access, correction or "
+                        f"deletion, email {CONTACT_EMAIL}.",
+                    ),
+                },
+            ),
+        },
+    },
+}
+
+LEGAL_URLS = {
+    ("de", "impressum"): ("/impressum/", "/en/imprint/"),
+    ("de", "datenschutz"): ("/datenschutz/", "/en/privacy/"),
+    ("en", "imprint"): ("/en/imprint/", "/impressum/"),
+    ("en", "privacy"): ("/en/privacy/", "/datenschutz/"),
+}
+
+
+def page(lang: str, key: str) -> dict[str, Any]:
+    return LEGAL_PAGES[lang][key]
