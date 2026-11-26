@@ -194,6 +194,12 @@ def _check_page(page: Page, url: str, shot: str, *, mobile: bool = False) -> Non
                 assert "is-past" in classes
     if closed:
         assert page.locator("#best-times").is_hidden()
+        assert page.locator("#chart-svg .day-boundary").count() == 0
+    else:
+        assert page.locator("#chart-svg .day-boundary").count() == 2
+        x_labels = page.locator("#chart-svg .axis-label-x").all_text_contents()
+        assert x_labels[0] == "07:00"
+        assert x_labels[-1] == "23:00"
     observed_legend = page.locator("#legend-observed-item")
     forecast_legend = page.locator("#legend-forecast-item")
     if chart_payload["stats"]["observed"]:
@@ -239,7 +245,7 @@ def _check_page(page: Page, url: str, shot: str, *, mobile: bool = False) -> Non
         point
         for point in chart_payload["actual"]
         if point[1] is not None
-        and chart_payload["window"]["start"] <= point[0] <= chart_payload["window"]["end"]
+        and chart_payload["chart"]["start"] <= point[0] <= chart_payload["chart"]["end"]
     ]
     drawn_actual = svg.locator(".actual-path, .actual-dot").evaluate_all(
         """nodes => nodes.reduce((total, node) => {

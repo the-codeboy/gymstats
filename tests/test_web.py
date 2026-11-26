@@ -273,6 +273,7 @@ def test_api_today_payload_contract(web) -> None:
         "is_future",
         "is_closed",
         "window",
+        "chart",
         "now",
         "actual",
         "forecast",
@@ -304,6 +305,14 @@ def test_api_today_payload_contract(web) -> None:
     assert start.hour == 6 and start.minute == 0
     assert end.date() == start.date() + timedelta(days=1)
     assert end.hour == 0 and end.minute == 0
+    chart_start = datetime.fromtimestamp(payload["chart"]["start"] / 1000, settings.tz)
+    chart_end = datetime.fromtimestamp(payload["chart"]["end"] / 1000, settings.tz)
+    assert chart_start.hour == 7
+    assert chart_end.hour == 23
+    open_hour = datetime.fromtimestamp(payload["chart"]["open"] / 1000, settings.tz)
+    close_hour = datetime.fromtimestamp(payload["chart"]["close"] / 1000, settings.tz)
+    assert open_hour.hour == (7 if now.date().weekday() < 5 else 10)
+    assert close_hour.hour == (23 if now.date().weekday() < 5 else 22)
     assert abs(payload["now"] / 1000 - datetime.now(settings.tz).timestamp()) < 10
     assert payload["week"]["days"][0]["selected"] in {False, True}
     assert len(payload["week"]["days"]) == 7

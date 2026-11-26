@@ -551,9 +551,11 @@
     const y0 = margin.top;
     const y1 = height - margin.bottom;
     const range =
-      data.window && data.window.end > data.window.start
-        ? data.window
-        : { start: Date.now() - 6 * 3600e3, end: Date.now() + 18 * 3600e3 };
+      data.chart && data.chart.end > data.chart.start
+        ? data.chart
+        : data.window && data.window.end > data.window.start
+          ? data.window
+          : { start: Date.now() - 6 * 3600e3, end: Date.now() + 18 * 3600e3 };
 
     const actualPoints = [];
     for (const point of data.actual || []) {
@@ -633,9 +635,12 @@
       label.textContent = String(value);
       grid.appendChild(label);
     }
-    const hourStep = compact ? 6 : 3;
+    const hourStep = compact ? 4 : 2;
     const hours = (range.end - range.start) / 3600e3;
-    for (let offset = 0; offset <= hours + 0.01; offset += hourStep) {
+    const ticks = [];
+    for (let offset = 0; offset < hours - 0.01; offset += hourStep) ticks.push(offset);
+    ticks.push(hours);
+    for (const offset of ticks) {
       const epoch = range.start + offset * 3600e3;
       const x = xForTime(epoch);
       grid.appendChild(el("line", { class: "grid-line", x1: x, x2: x, y1: y0, y2: y1 }));
@@ -649,6 +654,27 @@
       });
       label.textContent = timeLabel(epoch);
       grid.appendChild(label);
+    }
+    if (data.chart && !isClosed(data)) {
+      const boundaries = [
+        [data.chart.open, lang === "de" ? "öffnet" : "open"],
+        [data.chart.close, lang === "de" ? "schließt" : "close"],
+      ];
+      for (const [epoch, label] of boundaries) {
+        if (!Number.isFinite(epoch) || epoch < range.start || epoch > range.end) continue;
+        const x = xForTime(epoch);
+        grid.appendChild(
+          el("line", { class: "day-boundary", x1: x, x2: x, y1: y0, y2: y1 }),
+        );
+        const text = el("text", {
+          class: "day-boundary-label",
+          x,
+          y: y0 + 9,
+          "text-anchor": x <= x0 + 2 ? "start" : x >= x1 - 2 ? "end" : "middle",
+        });
+        text.textContent = label;
+        grid.appendChild(text);
+      }
     }
     svg.appendChild(grid);
     svg.appendChild(bestHighlight);

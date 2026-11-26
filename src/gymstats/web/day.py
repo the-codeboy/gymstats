@@ -196,6 +196,17 @@ class DayService:
         window_end = datetime(day.year, day.month, day.day).replace(tzinfo=self.settings.tz) + timedelta(
             days=1
         )
+        week_hours = [
+            rwth_calendar.opening_hours_for(date.fromisoformat(item["date"]))
+            for item in week["days"]
+        ]
+        week_open = min(hours[0] for hours in week_hours)
+        week_close = max(hours[1] for hours in week_hours)
+        day_open, day_close = rwth_calendar.opening_hours_for(day)
+        chart_start = datetime(day.year, day.month, day.day, int(week_open), tzinfo=self.settings.tz)
+        chart_end = datetime(day.year, day.month, day.day, int(week_close), tzinfo=self.settings.tz)
+        open_at = datetime(day.year, day.month, day.day, int(day_open), tzinfo=self.settings.tz)
+        close_at = datetime(day.year, day.month, day.day, int(day_close), tzinfo=self.settings.tz)
         payload = {
             "date": day.isoformat(),
             "weekday": WEEKDAYS[day.weekday()],
@@ -206,6 +217,12 @@ class DayService:
             "window": {
                 "start": int(window_start.timestamp() * 1000),
                 "end": int(window_end.timestamp() * 1000),
+            },
+            "chart": {
+                "start": int(chart_start.timestamp() * 1000),
+                "end": int(chart_end.timestamp() * 1000),
+                "open": int(open_at.timestamp() * 1000),
+                "close": int(close_at.timestamp() * 1000),
             },
             "now": int(now.timestamp() * 1000),
             "actual": actual,

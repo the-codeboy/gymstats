@@ -524,6 +524,18 @@ main {
   stroke-linejoin: round;
 }
 
+#chart-svg .day-boundary {
+  stroke: var(--line-strong);
+  stroke-width: 1.2;
+  stroke-dasharray: 2 3;
+}
+
+#chart-svg .day-boundary-label {
+  fill: var(--muted);
+  font-size: 9px;
+  letter-spacing: 0.02em;
+}
+
 #chart-svg .now-line {
   stroke: var(--line-strong);
   stroke-width: 1;
