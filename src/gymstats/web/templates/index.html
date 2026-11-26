@@ -82,10 +82,11 @@
       </div>
 
       <nav class="week" aria-label="{{ copy.week_nav_label }}">
+        {% set step_label = 'Tag' if lang == 'de' else 'day' %}
         {% if payload.week.can_prev %}
-        <a class="week-step" href="?date={{ payload.week.prev }}"><span aria-hidden="true">←</span><span class="visually-hidden">{{ copy.prev_week_label }}</span></a>
+        <a class="week-step" href="?date={{ payload.week.prev }}"><span class="week-step-arrow" aria-hidden="true">←</span><span class="week-step-label" aria-hidden="true">{{ step_label }}</span><span class="visually-hidden">{{ copy.prev_week_label }}</span></a>
         {% else %}
-        <span class="week-step is-disabled" aria-hidden="true">←</span>
+        <span class="week-step is-disabled" aria-hidden="true"><span class="week-step-arrow">←</span><span class="week-step-label">{{ step_label }}</span></span>
         {% endif %}
         <ol class="weekdays">
           {% for day in payload.week.days %}
@@ -106,9 +107,9 @@
           {% endfor %}
         </ol>
         {% if payload.week.can_next %}
-        <a class="week-step" href="?date={{ payload.week.next }}"><span aria-hidden="true">→</span><span class="visually-hidden">{{ copy.next_week_label }}</span></a>
+        <a class="week-step" href="?date={{ payload.week.next }}"><span class="week-step-arrow" aria-hidden="true">→</span><span class="week-step-label" aria-hidden="true">{{ step_label }}</span><span class="visually-hidden">{{ copy.next_week_label }}</span></a>
         {% else %}
-        <span class="week-step is-disabled" aria-hidden="true">→</span>
+        <span class="week-step is-disabled" aria-hidden="true"><span class="week-step-arrow">→</span><span class="week-step-label">{{ step_label }}</span></span>
         {% endif %}
       </nav>
 
@@ -133,7 +134,7 @@
         {% set windows = payload.best_windows or {} %}
         {% for key, label in [('morning', copy.best_morning), ('noon', copy.best_noon), ('evening', copy.best_evening)] %}
         {% set window = windows.get(key) %}
-        <p class="best-slot" id="best-{{ key }}" tabindex="0" data-start="{{ window.get('start', '') if window else '' }}" data-end="{{ window.get('end', '') if window else '' }}"{% if not window %} hidden{% endif %}><strong>{{ label }}</strong><span id="best-{{ key }}-range">{{ window.get('from', '') if window else '' }}–{{ window.get('to', '') if window else '' }}</span></p>
+        <p class="best-slot{% if window and window.get('past') %} is-past{% endif %}" id="best-{{ key }}" data-start="{{ window.get('start', '') if window else '' }}" data-end="{{ window.get('end', '') if window else '' }}"{% if not window %} hidden{% endif %}><strong>{{ label }}</strong><span id="best-{{ key }}-range">{{ window.get('from', '') if window else '' }}–{{ window.get('to', '') if window else '' }}</span></p>
         {% endfor %}
       </div>
     </section>
