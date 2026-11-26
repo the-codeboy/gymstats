@@ -143,14 +143,13 @@ def test_copy_today_is_specific_and_bilingual() -> None:
 
 
 def test_past_copy_uses_past_labels_and_open_hours() -> None:
-    payload = make_payload("2026-11-10")
+    payload = make_payload("2026-11-10", best_windows={})
     en = seo.copy_for("en", payload)
     assert en["h1"] == "How busy was the RWTH GYM?"
     assert "10 November 2026" in en["title"]
     assert en["reading_value"] == "120"
     assert en["reading_unit"] == "peak headcount"
-    assert en["best_title"] == "Best time that day"
-    assert en["best_visible"] is True
+    assert en["best_visible"] is False
 
 
 def test_weekend_quietest_ignores_before_opening() -> None:
@@ -174,7 +173,7 @@ def test_weekend_quietest_ignores_before_opening() -> None:
         best_windows={},
     )
     faq = seo.faq_for("en", payload)
-    quietest = next(item for item in faq if item["q"].startswith("When was the best time"))
+    quietest = next(item for item in faq if item["q"].startswith("When was it quietest"))
     assert "15 people around 10:00" in quietest["a"]
 
 

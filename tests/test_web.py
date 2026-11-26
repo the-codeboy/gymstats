@@ -152,6 +152,7 @@ def test_past_day_payload(web) -> None:
     assert payload["is_future"] is False
     assert payload["current"] is None
     assert payload["forecast"] == []
+    assert payload["best_windows"] == {}
     assert payload["stats"]["observed"] > 0
     assert payload["week"]["days"][0]["enabled"] is True
 

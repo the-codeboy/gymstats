@@ -227,15 +227,7 @@
   function updateBestWindows(data) {
     const block = document.getElementById("best-times");
     if (!block) return;
-    const heading =
-      data.is_today || data.is_future
-        ? lang === "de"
-          ? "Beste Trainingszeit"
-          : "Best time to go"
-        : lang === "de"
-          ? "Beste Trainingszeit damals"
-          : "Best time that day";
-    setText("best-title", heading);
+    setText("best-title", lang === "de" ? "Beste Trainingszeit" : "Best time to go");
     const windows = data.best_windows || {};
     let any = false;
     for (const key of ["morning", "noon", "evening"]) {
@@ -810,9 +802,15 @@
       ? (lang === "de" ? "Wann ist die beste Trainingszeit im RWTH GYM?" : "When is the best time to visit the RWTH GYM?")
       : data.is_future
         ? (lang === "de" ? `Wann ist die beste Trainingszeit im RWTH GYM am ${date}?` : `When is the best time to visit the RWTH GYM on ${date}?`)
-        : (lang === "de" ? `Wann war die beste Trainingszeit im RWTH GYM am ${date}?` : `When was the best time to visit the RWTH GYM on ${date}?`);
+        : (lang === "de" ? `Wann war am wenigsten los im RWTH GYM am ${date}?` : `When was it quietest at the RWTH GYM on ${date}?`);
     items[1].querySelector("h3").textContent = bestQuestion;
-    items[1].querySelector("p").textContent = bestTimesText(data);
+    items[1].querySelector("p").textContent = data.is_today || data.is_future
+      ? bestTimesText(data)
+      : data.stats && data.stats.quietest != null
+        ? (lang === "de"
+          ? `Am wenigsten los war es um ${data.stats.quietest_at} Uhr mit ${valueLabel(data.stats.quietest)} Personen.`
+          : `It was quietest around ${data.stats.quietest_at}, with about ${valueLabel(data.stats.quietest)} people.`)
+        : (lang === "de" ? "Für diesen Tag liegen keine Messwerte vor." : "There are no readings for this day.");
   }
 
   function applyDay(data, push = true) {

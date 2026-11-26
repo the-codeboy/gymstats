@@ -136,7 +136,7 @@ class DayService:
                     "kind": cached.get("kind", "baseline"),
                     "origin": cached.get("origin"),
                 }
-        best_windows = self._best_windows(series, forecast, now, is_today, day)
+        best_windows = {} if day < today else self._best_windows(series, forecast, now, is_today, day)
         week = self._week(day, now, first_day, last_day, horizon)
         week["scale"] = self._week_scale(week, day, forecast)
 

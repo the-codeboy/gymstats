@@ -238,7 +238,7 @@ def test_frontend_pages_and_interactions(live_server: str, browser: Browser) -> 
     page.wait_for_url("**?date=*")
     assert page.locator("#legend-forecast-item").is_hidden()
     assert page.locator("#legend-observed-item").is_visible()
-    assert page.locator("#best-title").inner_text() == "Beste Trainingszeit damals"
+    assert page.locator("#best-times").is_hidden()
     page.locator(".week-step").last.click()
     page.wait_for_url(f"{live_server}/")
     assert page.locator("#best-title").inner_text() == "Beste Trainingszeit"
