@@ -118,21 +118,28 @@
     return weekdayIndex === 0 || weekdayIndex === 6 ? [10, 22] : [7, 23];
   }
 
-  function insideOpenHours(epoch, dateString) {
+  function localHour(epoch) {
     const parts = fmtParts.formatToParts(new Date(epoch));
     const hour = Number(parts.find((part) => part.type === "hour")?.value ?? "0");
     const minute = Number(parts.find((part) => part.type === "minute")?.value ?? "0");
+    return hour + minute / 60;
+  }
+
+  function insideOpenHours(epoch, dateString) {
     const [start, end] = openHours(dateString);
-    const value = hour + minute / 60;
+    const value = localHour(epoch);
     return value >= start && value < end;
   }
 
-  function insideMeaningfulHours(epoch, dateString) {
-    const parts = fmtParts.formatToParts(new Date(epoch));
-    const hour = Number(parts.find((part) => part.type === "hour")?.value ?? "0");
-    const minute = Number(parts.find((part) => part.type === "minute")?.value ?? "0");
+  function insideChartHours(epoch, dateString) {
     const [start, end] = openHours(dateString);
-    const value = hour + minute / 60;
+    const value = localHour(epoch);
+    return value >= start && value <= end;
+  }
+
+  function insideMeaningfulHours(epoch, dateString) {
+    const [start, end] = openHours(dateString);
+    const value = localHour(epoch);
     return value >= start + 1 && value < end - 1;
   }
 
@@ -572,9 +579,9 @@
         const p50 = number(point[2]);
         if (epoch == null || p50 == null) continue;
         if (epoch < range.start || epoch > range.end) continue;
-        // The gym cannot be occupied after closing; forecast tails are an
-        // artefact of the model, not a plausible visit time.
-        if (!insideOpenHours(epoch, data.date)) continue;
+        // Keep the closing-time point so the line reaches the close boundary,
+        // but drop everything after it.
+        if (!insideChartHours(epoch, data.date)) continue;
         forecastPoints.push([epoch, p50]);
       }
     }
