@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import gzip
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -9,6 +9,7 @@ import pytest
 from gymstats import db
 from gymstats.config import Settings
 from gymstats.web.app import create_app
+from gymstats.web.day import _chart_scale
 
 
 def make_settings(tmp_path: Path, **overrides) -> Settings:
@@ -68,6 +69,19 @@ def web(tmp_path_factory):
     app.extensions["gymstats"]["cache"].wait_idle(10.0)
 
 
+def test_chart_scale_uses_fixed_steps_and_caps_outliers() -> None:
+    assert _chart_scale([], {}) == 100
+    assert _chart_scale([80, 90], {date(2026, 11, 23): 90}) == 100
+    assert _chart_scale([120, 160], {date(2026, 11, 23): 120, date(2026, 11, 24): 160}) == 200
+    values = [100.0] * 40 + [200.0]
+    peaks = {
+        date(2026, 11, 23): 100.0,
+        date(2026, 11, 24): 100.0,
+        date(2026, 11, 25): 200.0,
+    }
+    assert _chart_scale(values, peaks) == 100
+
+
 def test_api_today_payload_contract(web) -> None:
     settings, _, client, now = web
     response = client.get("/api/day")
@@ -109,6 +123,7 @@ def test_api_today_payload_contract(web) -> None:
     assert abs(payload["now"] / 1000 - datetime.now(settings.tz).timestamp()) < 10
     assert payload["week"]["days"][0]["selected"] in {False, True}
     assert len(payload["week"]["days"]) == 7
+    assert payload["week"]["scale"] in {100, 150, 200, 300}
     assert payload["week"]["start"] <= payload["date"] <= payload["week"]["end"]
     assert payload["range"]["forecast_through"] == (now.date() + timedelta(days=6)).isoformat()
 

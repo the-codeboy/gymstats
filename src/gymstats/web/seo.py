@@ -214,26 +214,21 @@ def _forecast_summary(payload: dict[str, Any], day: date, is_today: bool) -> dic
     }
 
 
-def _busy_context(lang: str, value: Any, capacity: Any, *, closed: bool = False) -> str:
+def _busy_label(lang: str, value: Any, capacity: Any, *, closed: bool = False) -> str:
     number = _num(value)
     limit = _num(capacity)
     if number is None or limit is None or limit <= 0:
         return ""
     share = max(0.0, min(1.0, number / limit))
     if closed:
-        label = "geschlossen" if lang == "de" else "closed"
-    elif share < 0.35:
-        label = "ruhig" if lang == "de" else "quiet"
-    elif share < 0.65:
-        label = "mäßig besucht" if lang == "de" else "moderately busy"
-    elif share < 0.85:
-        label = "gut besucht" if lang == "de" else "busy"
-    else:
-        label = "sehr voll" if lang == "de" else "very busy"
-    percent = round(share * 100)
-    if lang == "de":
-        return f"{percent} % von {round(limit)} Plätzen · {label}"
-    return f"{percent}% of {round(limit)} capacity · {label}"
+        return "geschlossen" if lang == "de" else "closed"
+    if share < 0.35:
+        return "ruhig" if lang == "de" else "quiet"
+    if share < 0.65:
+        return "mäßig besucht" if lang == "de" else "moderately busy"
+    if share < 0.85:
+        return "gut besucht" if lang == "de" else "busy"
+    return "sehr voll" if lang == "de" else "very busy"
 
 
 def _reading(
@@ -253,7 +248,7 @@ def _reading(
     count = _count(payload)
     if is_today and count is not None:
         unit = "Personen im RWTH GYM" if lang == "de" else "people in the RWTH gym"
-        context = _busy_context(
+        context = _busy_label(
             lang, count, capacity, closed=current.get("verdict") == "closed"
         )
         return {"kind": "current", "value": str(round(count)), "unit": unit, "context": context}
@@ -265,7 +260,7 @@ def _reading(
             "kind": "forecast",
             "value": str(peak),
             "unit": unit,
-            "context": _busy_context(lang, peak, capacity),
+            "context": _busy_label(lang, peak, capacity),
         }
 
     observed_peak = _rounded(stats.get("peak"))
@@ -275,7 +270,7 @@ def _reading(
             "kind": "past",
             "value": str(observed_peak),
             "unit": unit,
-            "context": _busy_context(lang, observed_peak, capacity),
+            "context": _busy_label(lang, observed_peak, capacity),
         }
 
     unit = "keine Messwerte" if lang == "de" else "no readings"
@@ -287,8 +282,6 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
     day = date.fromisoformat(payload["date"])
     pretty_date = format_date(day, lang)
     short_date = format_short_date(day, lang)
-    weekday = WEEKDAYS[lang][day.weekday()]
-    weekday_short = WEEKDAYS_SHORT[lang][day.weekday()]
     current = payload.get("current") or {}
     stats = payload.get("stats") or {}
     meta = payload.get("forecast_meta") or {}
@@ -595,8 +588,6 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "lede": lede,
         "pretty_date": pretty_date,
         "short_date": short_date,
-        "weekday": weekday,
-        "weekday_short": weekday_short,
         "reading_value": reading["value"],
         "reading_unit": reading["unit"],
         "reading_context": reading["context"],
@@ -635,7 +626,9 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "week_nav_label": nav["week"],
         "prev_week_label": nav["previous_day"],
         "next_week_label": nav["next_day"],
-        "language_label": "Sprache" if lang == "de" else "Language",
+        "lang_switch_label": (
+            "Auf Englisch wechseln" if lang == "de" else "Auf Deutsch wechseln"
+        ),
         "theme_to_dark": "Zu Dunkelmodus wechseln" if lang == "de" else "Switch to dark mode",
         "theme_to_light": "Zu Hellmodus wechseln" if lang == "de" else "Switch to light mode",
         "site_nav": nav["site"],

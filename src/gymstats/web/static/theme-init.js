@@ -65,14 +65,15 @@
         setTheme(root.dataset.theme === "dark" ? "light" : "dark");
       });
     }
-    document.querySelectorAll(".lang-switch a").forEach((link) => {
-      link.addEventListener("click", () => {
+    const langSwitch = document.querySelector(".lang-switch");
+    if (langSwitch) {
+      langSwitch.addEventListener("click", () => {
         try {
-          localStorage.setItem(langKey, link.getAttribute("hreflang"));
+          localStorage.setItem(langKey, langSwitch.getAttribute("hreflang"));
         } catch {
           // The destination URL still selects the language.
         }
       });
-    });
+    }
   });
 })();

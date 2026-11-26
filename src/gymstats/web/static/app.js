@@ -81,10 +81,6 @@
     hourCycle: "h23",
   });
   const fmtNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
-  const fmtWeekday = new Intl.DateTimeFormat(locale, {
-    timeZone: TIME_ZONE,
-    weekday: "long",
-  });
   const fmtParts = new Intl.DateTimeFormat("en-GB", {
     timeZone: TIME_ZONE,
     hour: "2-digit",
@@ -170,16 +166,11 @@
     const people = number(value);
     if (capacity == null || capacity <= 0 || people == null) return "";
     const share = Math.max(0, Math.min(1, people / capacity));
-    let label;
-    if (closed) label = lang === "de" ? "geschlossen" : "closed";
-    else if (share < 0.35) label = lang === "de" ? "ruhig" : "quiet";
-    else if (share < 0.65) label = lang === "de" ? "mäßig besucht" : "moderately busy";
-    else if (share < 0.85) label = lang === "de" ? "gut besucht" : "busy";
-    else label = lang === "de" ? "sehr voll" : "very busy";
-    const percent = Math.round(share * 100);
-    return lang === "de"
-      ? `${percent} % von ${Math.round(capacity)} Plätzen · ${label}`
-      : `${percent}% of ${Math.round(capacity)} capacity · ${label}`;
+    if (closed) return lang === "de" ? "geschlossen" : "closed";
+    if (share < 0.35) return lang === "de" ? "ruhig" : "quiet";
+    if (share < 0.65) return lang === "de" ? "mäßig besucht" : "moderately busy";
+    if (share < 0.85) return lang === "de" ? "gut besucht" : "busy";
+    return lang === "de" ? "sehr voll" : "very busy";
   }
 
   function readingFor(data) {
@@ -219,7 +210,6 @@
     reading.className = `reading is-${view.kind}`;
     setText("current-count", view.value);
     setText("current-unit", view.unit);
-    setText("current-day", fmtWeekday.format(new Date(`${data.date}T12:00:00Z`)));
     setText("reading-context", view.context);
   }
 
@@ -429,7 +419,10 @@
     const values = actualPoints.map((point) => point[1]);
     for (const point of forecastPoints) values.push(point[1]);
     const maxValue = Math.max(50, ...values);
-    const yMax = Math.max(100, Math.ceil(maxValue / 50) * 50);
+    const weekScale = number(data.week?.scale);
+    const yMax = weekScale != null
+      ? weekScale
+      : Math.max(100, Math.ceil(maxValue / 50) * 50);
     const xForTime = (epoch) =>
       x0 + Math.max(0, Math.min(1, (epoch - range.start) / (range.end - range.start))) * (x1 - x0);
     const yForValue = (value) =>
@@ -750,8 +743,14 @@
     nav.appendChild(list);
     nav.appendChild(step(data.week.next, data.week.can_next, "→"));
     old.replaceWith(nav);
+    syncTodayLink();
+  }
+
+  function syncTodayLink() {
     const todayLink = document.getElementById("week-today");
-    if (todayLink) todayLink.hidden = Boolean(data.week.has_today);
+    if (!todayLink) return;
+    const todayCell = document.querySelector(".day.is-today");
+    todayLink.hidden = Boolean(todayCell && todayCell.getClientRects().length);
   }
 
   function bestTimesText(data) {
@@ -876,6 +875,8 @@
 
   draw(payload);
   bindBestWindows();
+  syncTodayLink();
+  window.addEventListener("resize", syncTodayLink);
 
   if (svg) {
     svg.addEventListener("focus", focusPoint);

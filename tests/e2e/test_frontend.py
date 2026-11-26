@@ -278,6 +278,15 @@ def test_frontend_pages_and_interactions(live_server: str, browser: Browser) -> 
     collect(mobile_page)
     _check_page(mobile_page, f"{live_server}/", "mobile-today.png", mobile=True)
     _check_page(mobile_page, f"{live_server}/en/", "mobile-en.png", mobile=True)
+    today_index = next(
+        index for index, day in enumerate(today_payload["week"]["days"]) if day["is_today"]
+    )
+    other_day = today_payload["week"]["days"][(today_index + 3) % 7]["date"]
+    mobile_page.goto(f"{live_server}/?date={other_day}", wait_until="networkidle")
+    assert mobile_page.locator("#week-today").is_visible()
+    mobile_page.locator("#week-today a").click()
+    mobile_page.wait_for_timeout(300)
+    assert mobile_page.locator("#week-today").is_hidden()
     mobile.close()
 
     narrow = browser.new_context(

@@ -21,6 +21,19 @@ WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", 
 WEEKDAYS_SHORT = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 
+def _chart_scale(values: list[float], peaks: dict[date, float]) -> int:
+    if not peaks:
+        return 100
+    peak = max(peaks.values())
+    ranked = sorted(peaks.values())
+    if len(ranked) >= 3 and ranked[-1] >= ranked[-2] * 1.35 and ranked[-1] - ranked[-2] >= 40:
+        peak = min(peak, float(pd.Series(values).quantile(0.95)))
+    for step in (100, 150, 200, 300):
+        if peak <= step:
+            return step
+    return 300
+
+
 @dataclass
 class _ActualEntry:
     series: pd.Series
@@ -125,6 +138,7 @@ class DayService:
                 }
         best_windows = self._best_windows(series, forecast, now, is_today, day)
         week = self._week(day, now, first_day, last_day, horizon)
+        week["scale"] = self._week_scale(week, day, forecast)
 
         latest, latest_value = db.latest_observation(self.settings.db_path)
         window_start = datetime(day.year, day.month, day.day, gym_data.DAY_START).replace(
@@ -275,6 +289,33 @@ class DayService:
                     chosen["past"] = True
                 windows[key] = chosen
         return windows
+
+    def _week_scale(
+        self,
+        week: dict[str, Any],
+        selected: date,
+        forecast: list[list[float]] | None,
+    ) -> int:
+        """One chart scale for the visible week, with fixed steps.
+
+        Daily peaks set the scale.  A single freak peak is capped at the
+        week's 95th percentile so it clips instead of flattening every other
+        day in the chart.
+        """
+        start = datetime.fromisoformat(week["start"])
+        end = datetime.fromisoformat(week["end"]) + timedelta(days=1)
+        rows = db.fetch_observations(self.settings.db_path, start, end)
+        values = [float(value) for _, value in rows]
+        peaks: dict[date, float] = {}
+        for moment, value in rows:
+            peaks[moment.date()] = max(peaks.get(moment.date(), 0.0), float(value))
+        for point in forecast or []:
+            value = float(point[2]) if len(point) > 2 and point[2] is not None else None
+            if value is None:
+                continue
+            values.append(value)
+            peaks[selected] = max(peaks.get(selected, 0.0), value)
+        return _chart_scale(values, peaks)
 
     def _week(
         self,

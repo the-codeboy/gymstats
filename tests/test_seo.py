@@ -134,7 +134,7 @@ def test_copy_today_is_specific_and_bilingual() -> None:
     assert en["title"] != de["title"]
     assert en["reading_value"] == "87"
     assert en["reading_unit"] == "people in the RWTH gym"
-    assert en["reading_context"] == "44% of 200 capacity · moderately busy"
+    assert en["reading_context"] == "moderately busy"
     assert en["best_visible"] is True
     assert en["best_title"] == "Best time to go"
     assert de["best_title"] == "Beste Trainingszeit"
