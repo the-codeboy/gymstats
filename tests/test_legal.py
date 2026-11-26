@@ -101,13 +101,13 @@ def test_language_switch_labels_match_page_language(pages) -> None:
     _, _, client = pages
     de = client.get("/").get_data(as_text=True)
     assert 'aria-label="Auf Englisch wechseln"' in de
-    assert '<span class="is-active" lang="de" aria-current="true">DE</span>' in de
+    assert '<span class="is-active" lang="de">DE</span>' in de
 
     en = client.get("/en/").get_data(as_text=True)
     assert 'aria-label="Switch to German"' in en
     assert "Auf Deutsch wechseln" not in en
     assert "Auf Englisch wechseln" not in en
-    assert '<span class="is-active" lang="en" aria-current="true">EN</span>' in en
+    assert '<span class="is-active" lang="en">EN</span>' in en
 
 
 def test_unknown_route_is_localized(pages) -> None:

@@ -337,56 +337,27 @@
     return match ? match[1] : null;
   }
 
-  let freshnessNode = null;
   let staleNode = null;
 
-  function readingNotes() {
-    if (!reading) return null;
-    freshnessNode = freshnessNode || document.getElementById("reading-freshness");
+  function updateStale(data) {
+    if (!reading) return;
     staleNode = staleNode || document.getElementById("reading-stale");
-    if (freshnessNode && staleNode) return { freshness: freshnessNode, stale: staleNode };
-    let meta = document.getElementById("reading-meta");
-    if (!meta) {
-      meta = document.createElement("div");
-      meta.id = "reading-meta";
-      meta.className = "reading-meta";
-      const figure = reading.querySelector(".reading-figure");
-      if (figure) figure.insertAdjacentElement("afterend", meta);
-      else reading.appendChild(meta);
-    }
-    if (!freshnessNode) {
-      freshnessNode = document.createElement("span");
-      freshnessNode.id = "reading-freshness";
-      freshnessNode.className = "reading-freshness";
-      meta.appendChild(freshnessNode);
-    }
     if (!staleNode) {
-      staleNode = document.createElement("span");
+      const figure = reading.querySelector(".reading-figure");
+      if (!figure) return;
+      staleNode = document.createElement("p");
       staleNode.id = "reading-stale";
       staleNode.className = "reading-stale";
-      meta.appendChild(staleNode);
+      figure.insertAdjacentElement("afterend", staleNode);
     }
-    return { freshness: freshnessNode, stale: staleNode };
-  }
-
-  function updateFreshness(data) {
-    const nodes = readingNotes();
-    if (!nodes) return;
     const current = data.current || {};
-    // checked_at is the successful scrape time; at is the last value change and
-    // belongs in the FAQ, not in the headline.
-    const checked = clockLabel(current.checked_at) || clockLabel(data.last_scraped);
-    nodes.freshness.textContent = checked
-      ? `${lang === "de" ? "Stand" : "Updated"} ${checked}`
-      : "";
-    nodes.freshness.hidden = !checked;
     const stale = Boolean(current.stale) || Boolean(data.scrape_error);
-    nodes.stale.textContent = stale
+    staleNode.textContent = stale
       ? lang === "de"
         ? "Messwerte möglicherweise veraltet – die Anzeige aktualisiert sich derzeit nicht."
         : "Readings may be out of date — the display is not updating right now."
       : "";
-    nodes.stale.hidden = !stale;
+    staleNode.hidden = !stale;
   }
 
   function updateReading(data) {
@@ -396,7 +367,7 @@
     setText("current-count", view.value);
     setText("current-unit", view.unit);
     setText("reading-context", view.context);
-    updateFreshness(data);
+    updateStale(data);
   }
 
   function updateLegend(data) {

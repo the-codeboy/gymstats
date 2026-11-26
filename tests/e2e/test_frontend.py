@@ -586,7 +586,7 @@ def test_freshness_closed_and_chart_integrity(live_server: str, browser: Browser
     page.evaluate("document.dispatchEvent(new Event('gymstats:refresh'))")
     expect(page.locator("#current-count")).to_have_text("77")
     expect(page.locator("#current-unit")).to_have_text("Personen im RWTH GYM")
-    expect(page.locator("#reading-freshness")).to_have_text("Stand 00:14")
+    expect(page.locator("#reading-freshness")).to_have_count(0)
     expect(page.locator("#reading-stale")).to_be_hidden()
     # The FAQ follows the scrape time, not the last value change.
     expect(page.locator(".faq-item p").first).to_contain_text("00:14")
@@ -617,7 +617,7 @@ def test_freshness_closed_and_chart_integrity(live_server: str, browser: Browser
     expect(page.locator("#current-unit")).to_have_text("geschlossen")
     expect(page.locator("#best-times")).to_be_hidden()
     expect(page.locator("#legend-forecast-item")).to_be_hidden()
-    expect(page.locator("#reading-freshness")).to_have_text("Stand 22:41")
+    expect(page.locator("#reading-freshness")).to_have_count(0)
     expect(page.locator("#reading-stale")).to_be_visible()
     expect(page.locator(".faq-item p").first).to_contain_text("22:41")
     assert page.locator("#chart-svg .forecast-path, #chart-svg .forecast-dot").count() == 0

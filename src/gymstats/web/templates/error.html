@@ -19,13 +19,13 @@
     <a class="brand" href="{{ home_url }}">Gymstats</a>
     <a class="lang-switch" href="{{ other_url }}" hreflang="{{ other_lang }}" aria-label="{{ chrome.lang_switch_label }}">
       {% if lang == 'de' %}
-      <span class="is-active" lang="de" aria-current="true">DE</span>
+      <span class="is-active" lang="de">DE</span>
       <span class="lang-sep" aria-hidden="true">/</span>
       <span lang="en">EN</span>
       {% else %}
       <span lang="de">DE</span>
       <span class="lang-sep" aria-hidden="true">/</span>
-      <span class="is-active" lang="en" aria-current="true">EN</span>
+      <span class="is-active" lang="en">EN</span>
       {% endif %}
     </a>
     <button class="theme-switch" id="theme-toggle" type="button" aria-label="{{ chrome.theme_to_dark }}" data-dark-label="{{ chrome.theme_to_dark }}" data-light-label="{{ chrome.theme_to_light }}" aria-pressed="false">

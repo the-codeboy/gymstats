@@ -162,8 +162,9 @@ h3 {
 }
 
 .week-today {
-  margin-left: auto;
-  align-self: flex-end;
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
 }
 
 .today-jump {
@@ -187,37 +188,27 @@ h3 {
 
 .lang-switch {
   display: inline-flex;
-  align-items: stretch;
+  align-items: center;
+  gap: 3px;
   min-height: 44px;
-  border: 1px solid var(--line);
-  background: var(--surface);
+  padding: 0 8px;
   color: var(--muted);
   font-size: 0.78rem;
   text-decoration: none;
 }
 
-.lang-switch > span {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 30px;
-  padding: 0 9px;
-}
-
 .utility-bar .lang-switch:hover {
-  border-color: var(--line-strong);
   color: var(--ink);
   text-decoration: none;
 }
 
 .lang-switch .is-active {
-  background: var(--ink);
-  color: var(--paper);
+  color: var(--ink);
   font-weight: 700;
 }
 
 .lang-switch .lang-sep {
-  display: none;
+  color: var(--line-strong);
 }
 
 .theme-switch {
@@ -277,9 +268,9 @@ main {
 }
 
 .reading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
   gap: 10px;
   margin: 0 0 16px;
   padding-bottom: 12px;
@@ -288,6 +279,8 @@ main {
 
 .reading-figure {
   display: flex;
+  grid-column: 1;
+  grid-row: 1;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 10px;
@@ -322,23 +315,14 @@ main {
   color: var(--line-strong);
 }
 
-.reading-meta {
-  display: flex;
-  flex-basis: 100%;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  color: var(--muted);
-  font-size: 0.78rem;
-  line-height: 1.4;
-}
-
-.reading-freshness {
-  white-space: nowrap;
-}
-
 .reading-stale {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: 0;
   color: var(--ink);
+  font-size: 0.82rem;
   font-weight: 600;
+  line-height: 1.4;
 }
 
 .reading.is-none .reading-number,
@@ -367,13 +351,6 @@ main {
   font-size: 1rem;
   line-height: 1;
   text-decoration: none;
-}
-
-.week-step-label {
-  font-size: 0.55rem;
-  font-weight: 500;
-  line-height: 1;
-  letter-spacing: 0.04em;
 }
 
 .week-step:hover {

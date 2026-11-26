@@ -50,7 +50,7 @@
     <a class="brand" href="{{ '/' if lang == 'de' else '/en/' }}">Gymstats</a>
     {% if lang == 'de' %}
     <a class="lang-switch" href="/en/{% if not payload.is_today %}?date={{ payload.date }}{% endif %}" hreflang="en" aria-label="{{ copy.lang_switch_label }}">
-      <span class="is-active" lang="de" aria-current="true">DE</span>
+      <span class="is-active" lang="de">DE</span>
       <span class="lang-sep" aria-hidden="true">/</span>
       <span lang="en">EN</span>
     </a>
@@ -58,7 +58,7 @@
     <a class="lang-switch" href="/{% if not payload.is_today %}?date={{ payload.date }}{% endif %}" hreflang="de" aria-label="{{ copy.lang_switch_label }}">
       <span lang="de">DE</span>
       <span class="lang-sep" aria-hidden="true">/</span>
-      <span class="is-active" lang="en" aria-current="true">EN</span>
+      <span class="is-active" lang="en">EN</span>
     </a>
     {% endif %}
     <button class="theme-switch" id="theme-toggle" type="button" aria-label="{{ copy.theme_to_dark }}" data-dark-label="{{ copy.theme_to_dark }}" data-light-label="{{ copy.theme_to_light }}" aria-pressed="false">
@@ -82,11 +82,10 @@
       </div>
 
       <nav class="week" aria-label="{{ copy.week_nav_label }}">
-        {% set step_label = 'Tag' if lang == 'de' else 'day' %}
         {% if payload.week.can_prev %}
-        <a class="week-step" href="?date={{ payload.week.prev }}"><span class="week-step-arrow" aria-hidden="true">←</span><span class="week-step-label" aria-hidden="true">{{ step_label }}</span><span class="visually-hidden">{{ copy.prev_week_label }}</span></a>
+        <a class="week-step" href="?date={{ payload.week.prev }}"><span aria-hidden="true">←</span><span class="visually-hidden">{{ copy.prev_week_label }}</span></a>
         {% else %}
-        <span class="week-step is-disabled" aria-hidden="true"><span class="week-step-arrow">←</span><span class="week-step-label">{{ step_label }}</span></span>
+        <span class="week-step is-disabled" aria-hidden="true">←</span>
         {% endif %}
         <ol class="weekdays">
           {% for day in payload.week.days %}
@@ -107,9 +106,9 @@
           {% endfor %}
         </ol>
         {% if payload.week.can_next %}
-        <a class="week-step" href="?date={{ payload.week.next }}"><span class="week-step-arrow" aria-hidden="true">→</span><span class="week-step-label" aria-hidden="true">{{ step_label }}</span><span class="visually-hidden">{{ copy.next_week_label }}</span></a>
+        <a class="week-step" href="?date={{ payload.week.next }}"><span aria-hidden="true">→</span><span class="visually-hidden">{{ copy.next_week_label }}</span></a>
         {% else %}
-        <span class="week-step is-disabled" aria-hidden="true"><span class="week-step-arrow">→</span><span class="week-step-label">{{ step_label }}</span></span>
+        <span class="week-step is-disabled" aria-hidden="true">→</span>
         {% endif %}
       </nav>
 
