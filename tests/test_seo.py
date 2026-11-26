@@ -177,6 +177,19 @@ def test_weekend_quietest_ignores_before_opening() -> None:
     assert "15 people around 10:00" in quietest["a"]
 
 
+def test_closed_day_reading_has_no_peak_or_quiet_context() -> None:
+    payload = make_payload("2025-12-31")
+    de = seo.copy_for("de", payload)
+    en = seo.copy_for("en", payload)
+    assert de["reading_kind"] == "closed"
+    assert de["reading_value"] == "—"
+    assert de["reading_unit"] == "geschlossen"
+    assert de["reading_context"] == ""
+    assert en["reading_kind"] == "closed"
+    assert en["reading_unit"] == "closed"
+    assert en["reading_context"] == ""
+
+
 def test_future_copy_uses_forecast_and_filters_preopening() -> None:
     payload = make_payload("2026-11-26", future=True)
     copy = seo.copy_for("en", payload)

@@ -246,6 +246,19 @@ def _reading(
     capacity = payload.get("capacity")
     current = payload.get("current") or {}
     count = _count(payload)
+    closed = payload.get("is_closed")
+    if closed is None and payload.get("date"):
+        try:
+            closed = date.fromisoformat(str(payload["date"])) in rwth_calendar.GYM_CLOSURES
+        except ValueError:
+            closed = False
+    if closed:
+        return {
+            "kind": "closed",
+            "value": "—",
+            "unit": "geschlossen" if lang == "de" else "closed",
+            "context": "",
+        }
     if is_today and count is not None:
         unit = "Personen im RWTH GYM" if lang == "de" else "people in the RWTH gym"
         context = _busy_label(

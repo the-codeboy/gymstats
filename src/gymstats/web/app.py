@@ -23,12 +23,13 @@ from flask import (
 )
 from flask_compress import Compress
 
+from .. import calendar as rwth_calendar
 from .. import db
 from ..config import Settings, get_settings
 from ..forecast.service import ForecastService
 from . import seo
 from .cache import ForecastCache, ForecastScheduler
-from .day import DayService
+from .day import DayService, scrape_status
 
 log = logging.getLogger(__name__)
 ASSET_VERSION = os.getenv("GYMSTATS_ASSET_VERSION", "20261125ag")
@@ -231,18 +232,29 @@ def create_app(
 
     @app.get("/api/health")
     def api_health():
+        now = datetime.now(settings.tz)
         try:
             watermark = db.watermark(settings.db_path, include_count=True)
         except Exception:
             log.exception("health check: database unavailable")
             return {"status": "error", "database": "unavailable"}, 500
+        last_scraped, scrape_error, stale = scrape_status(settings, now)
+        open_hour, close_hour = rwth_calendar.opening_hours_for(now.date())
+        hour = now.hour + now.minute / 60
+        is_open = (
+            now.date() not in rwth_calendar.GYM_CLOSURES
+            and open_hour <= hour < close_hour
+        )
         return {
-            "status": "ok",
-            "time": datetime.now(settings.tz).isoformat(timespec="seconds"),
+            "status": "degraded" if stale and is_open else "ok",
+            "time": now.isoformat(timespec="seconds"),
             "database": watermark,
             "model_version": service.model_version,
             "forecast_cache": cache.health(),
             "scheduler": "running" if scheduler.running else "off",
+            "last_scraped": last_scraped.isoformat(timespec="seconds") if last_scraped else None,
+            "last_scrape_error": scrape_error,
+            "stale": stale,
             "weather": {
                 "observed_synced": db.get_meta(settings.db_path, "weather_observed_synced"),
                 "forecast_synced": db.get_meta(settings.db_path, "weather_forecast_synced"),

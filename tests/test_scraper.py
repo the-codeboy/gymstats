@@ -164,6 +164,37 @@ def test_scrape_once_deduplicates_and_handles_clock(tmp_path: Path) -> None:
     assert rows[-1][0] == first + timedelta(minutes=2, seconds=1)
 
 
+def test_scrape_once_stores_unchanged_reading_every_five_minutes(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    cache: dict[str, int] = {}
+    start = datetime(2026, 1, 1, 12, 0, 0)
+
+    def scrape(minutes: int, value: str) -> None:
+        scraper.scrape_once(
+            settings,
+            cache=cache,
+            now=start + timedelta(minutes=minutes),
+            fetcher=lambda: image_bytes(minutes + 10),
+            ocr=lambda _: value,
+        )
+
+    scrape(0, "10")
+    # One row per minute is not needed while the value stays the same.
+    scrape(1, "10")
+    scrape(4, "10")
+    assert len(db.fetch_observations(settings.db_path, start, start + timedelta(days=1))) == 1
+
+    scrape(5, "10")
+    scrape(6, "10")
+    scrape(10, "10")
+    rows = db.fetch_observations(settings.db_path, start, start + timedelta(days=1))
+    assert [(moment, value) for moment, value in rows] == [
+        (start, 10),
+        (start + timedelta(minutes=5), 10),
+        (start + timedelta(minutes=10), 10),
+    ]
+
+
 def test_scrape_once_records_failures(tmp_path: Path) -> None:
     settings = make_settings(tmp_path)
 

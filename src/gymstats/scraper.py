@@ -53,6 +53,7 @@ HEADERS = {
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 MAX_IMAGE_PIXELS = 4_000_000
 IMAGE_CACHE_LIMIT = 512
+UNCHANGED_STORE_SECONDS = 5 * 60
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -277,13 +278,21 @@ def scrape_once(
         observed_at = latest_time
 
     changed = latest_value is None or latest_value != value
+    # Constant occupancy still needs a point every few minutes, otherwise the
+    # chart has a gap even though the scraper is healthy.
+    unchanged_due = (
+        not changed
+        and latest_time is not None
+        and (observed_at - latest_time).total_seconds() >= UNCHANGED_STORE_SECONDS
+    )
+    should_store = changed or unchanged_due
     insert_at = observed_at
-    if changed and latest_time is not None and insert_at <= latest_time:
+    if should_store and latest_time is not None and insert_at <= latest_time:
         insert_at = latest_time + timedelta(seconds=1)
     adjusted = insert_at != moment
 
     inserted = False
-    if changed:
+    if should_store:
         inserted = db.insert_observation(settings.db_path, insert_at, value)
         if inserted:
             log.info("%s people=%d", insert_at.strftime("%Y-%m-%d %H:%M:%S"), value)
@@ -292,8 +301,7 @@ def scrape_once(
     else:
         log.debug("%s people=%d (unchanged)", observed_at.strftime("%Y-%m-%d %H:%M:%S"), value)
 
-    stored_at = insert_at if inserted else max(observed_at, latest_time or observed_at)
-    db.set_meta(settings.db_path, "last_scraped", stored_at.isoformat(timespec="seconds"))
+    db.set_meta(settings.db_path, "last_scraped", moment.isoformat(timespec="seconds"))
     db.set_meta(settings.db_path, "last_value", str(value))
     db.set_meta(settings.db_path, "last_image_sha256", _sha256(content))
     db.set_meta(settings.db_path, "last_scrape_error", "")
