@@ -1,7 +1,6 @@
 # Gymstats
 
-Live occupancy and forecast for the **RWTH GYM** at the
-Sportzentrum Königshügel in Aachen
+Live occupancy and forecast for the **RWTH GYM**
 
 ![Gymstats screenshot](docs/screenshot.png)
 
@@ -12,14 +11,10 @@ Sportzentrum Königshügel in Aachen
 
 ```bash
 mkdir -p data
-GYMSTATS_SITE_URL=https://gymstats.example.com docker compose up -d --build
+docker compose up -d --build
 ```
 
-The site is then available on <http://localhost:8081>. The `web` and `scraper`
-services use the host directory `./data` for the database, model and cache. Put
-the database at `./data/people_at_the_gym.db`; set `GYMSTATS_DATA_DIR` to mount
-another directory. The container writes as UID 1000, so set `GYMSTATS_UID` and
-`GYMSTATS_GID` if the directory belongs to another user.
+The site is then available on <http://localhost:8081>
 
 Train a model inside the running stack (the web server picks it up without a
 restart):
