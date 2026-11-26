@@ -1,32 +1,25 @@
 # Gymstats
 
-Live occupancy and a five-minute forecast for the **RWTH GYM** at the
-Sportzentrum Königshügel in Aachen. A scraper reads the public Hochschulsport
-display once per minute; the site turns the history into a chart, a forecast
-and the best training windows for the day.
+Live occupancy and forecast for the **RWTH GYM** at the
+Sportzentrum Königshügel in Aachen
 
 ![Gymstats screenshot](docs/screenshot.png)
 
 - Live site: <https://gymstats.the-codeboy.com/>
 - Source data: [Hochschulsport Auslastung](https://buchung.hsz.rwth-aachen.de/angebote/aktueller_zeitraum/_Auslastung.html)
-- Gym: [RWTH GYM](https://hochschulsport.rwth-aachen.de/cms/hsz/sport/sportanlagen/sportzentrum-koenigshuegel/~jpwb/rwth-gym/)
 
 ## Run with Docker
 
 ```bash
+mkdir -p data
 GYMSTATS_SITE_URL=https://gymstats.example.com docker compose up -d --build
 ```
 
 The site is then available on <http://localhost:8081>. The `web` and `scraper`
-services share the `gymstats-data` volume, which holds the SQLite database and
-the model/cache directory.
-
-To use an existing database:
-
-```bash
-docker compose cp ./people_at_the_gym.db web:/data/people_at_the_gym.db
-docker compose restart web scraper
-```
+services use the host directory `./data` for the database, model and cache. Put
+the database at `./data/people_at_the_gym.db`; set `GYMSTATS_DATA_DIR` to mount
+another directory. The container writes as UID 1000, so set `GYMSTATS_UID` and
+`GYMSTATS_GID` if the directory belongs to another user.
 
 Train a model inside the running stack (the web server picks it up without a
 restart):

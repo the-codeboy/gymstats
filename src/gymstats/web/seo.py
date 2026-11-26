@@ -621,6 +621,7 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
             if lang == "de"
             else "Independent project, not affiliated with RWTH Aachen."
         ),
+        "footer_credit": "von the-codeboy" if lang == "de" else "by the-codeboy",
         "nav": nav,
         "skip_link": nav["skip"],
         "week_nav_label": nav["week"],
@@ -673,6 +674,7 @@ def json_ld(
             "operatingSystem": "Any",
             "inLanguage": language,
             "description": copy["description"],
+            "author": {"@type": "Person", "name": "the-codeboy", "url": CREATOR_URL},
             "browserRequirements": "JavaScript for the interactive chart; the core content is server-rendered.",
             "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"},
             "isAccessibleForFree": True,

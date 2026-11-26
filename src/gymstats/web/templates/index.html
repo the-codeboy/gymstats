@@ -47,6 +47,7 @@
   <a class="skip-link" href="#main">{{ copy.skip_link }}</a>
 
   <nav class="utility-bar" aria-label="{{ copy.site_nav }}">
+    <a class="brand" href="{{ '/' if lang == 'de' else '/en/' }}">Gymstats</a>
     {% if lang == 'de' %}
     <a class="lang-switch" href="/en/{% if not payload.is_today %}?date={{ payload.date }}{% endif %}" hreflang="en" aria-label="{{ copy.lang_switch_label }}">
       <span class="is-active" lang="de">DE</span>
@@ -154,7 +155,7 @@
 
   <footer class="site-footer">
     <div class="footer-note">
-      <p class="footer-brand">Gymstats {{ current_year }}</p>
+      <p class="footer-brand">Gymstats {{ current_year }} · <a href="{{ creator_url }}" rel="noopener noreferrer">{{ copy.footer_credit }}</a></p>
       <p>{{ copy.footer_note }}</p>
     </div>
     <nav class="footer-links" aria-label="{{ copy.footer_links_label }}">

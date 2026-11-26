@@ -149,6 +149,18 @@ h3 {
   text-decoration: underline;
 }
 
+.utility-bar .brand {
+  margin-right: auto;
+  color: var(--ink);
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.utility-bar .brand:hover {
+  text-decoration: none;
+}
+
 .week-today {
   margin-left: auto;
   align-self: flex-end;
@@ -755,6 +767,14 @@ main {
 .footer-brand {
   color: var(--ink);
   font-weight: 650;
+}
+
+.footer-brand a {
+  text-decoration: none;
+}
+
+.footer-brand a:hover {
+  text-decoration: underline;
 }
 
 .footer-links {

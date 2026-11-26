@@ -78,6 +78,8 @@ def _check_page(page: Page, url: str, shot: str, *, mobile: bool = False) -> Non
     assert page.locator("main").count() == 1
     assert page.locator("footer.site-footer").count() == 1
     assert page.locator(".utility-bar").count() == 1
+    assert page.locator(".brand").inner_text() == "Gymstats"
+    assert page.locator(".footer-brand a").inner_text() in {"von the-codeboy", "by the-codeboy"}
     assert page.locator("#theme-toggle").is_visible()
     assert page.locator(".skip-link").count() == 1
     assert page.locator("svg#chart-svg").get_attribute("role") == "img"

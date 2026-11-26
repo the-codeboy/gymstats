@@ -31,7 +31,7 @@ from .cache import ForecastCache, ForecastScheduler
 from .day import DayService
 
 log = logging.getLogger(__name__)
-ASSET_VERSION = os.getenv("GYMSTATS_ASSET_VERSION", "20261125ae")
+ASSET_VERSION = os.getenv("GYMSTATS_ASSET_VERSION", "20261125af")
 
 
 def _json_safe(value: Any) -> Any:
@@ -191,6 +191,7 @@ def create_app(
             asset_version=ASSET_VERSION,
             source_url=seo.SOURCE_URL,
             gym_url=seo.GYM_URL,
+            creator_url=seo.CREATOR_URL,
             current_year=datetime.now(settings.tz).year,
         )
         response = make_response(html)

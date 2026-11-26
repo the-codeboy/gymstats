@@ -233,6 +233,7 @@ def test_structured_data_has_website_application_and_canonical() -> None:
         assert application["isAccessibleForFree"] is True
         assert application["offers"]["price"] == "0"
         assert application["image"] == "https://gymstats.example/static/og.png"
+        assert application["author"]["url"] == "https://the-codeboy.com/"
         assert faq["isPartOf"] == {"@id": website["@id"]}
 
 

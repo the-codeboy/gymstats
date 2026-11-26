@@ -1,6 +1,7 @@
 .git
 .agents
 .venv
+data
 venv
 var
 models
