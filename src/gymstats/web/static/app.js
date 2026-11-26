@@ -87,6 +87,23 @@
     minute: "2-digit",
     hourCycle: "h23",
   });
+  const fmtLongDate = new Intl.DateTimeFormat(locale, {
+    timeZone: TIME_ZONE,
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const fmtShortDate = new Intl.DateTimeFormat(locale, {
+    timeZone: TIME_ZONE,
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+
+  function dayDate(dateString) {
+    return new Date(`${dateString}T12:00:00Z`);
+  }
 
   function number(value) {
     // Number(null) is 0; missing readings must stay missing instead of
@@ -120,6 +137,7 @@
   }
 
   function forecastSummary(data) {
+    if (isClosed(data)) return null;
     const now = number(data.now);
     const points = [];
     for (const entry of data.forecast || []) {
@@ -161,6 +179,98 @@
     if (node) node.textContent = text;
   }
 
+  function langRoot() {
+    return lang === "de" ? "/" : "/en/";
+  }
+
+  function isClosed(data) {
+    return Boolean(data.is_closed) || Boolean(data.current && data.current.verdict === "closed");
+  }
+
+  function dayTitle(data) {
+    const date = fmtShortDate.format(dayDate(data.date));
+    if (data.is_today) {
+      return lang === "de"
+        ? "RWTH GYM: Aktuelle Besucherzahl und Prognose | Gymstats"
+        : "RWTH GYM occupancy: live count and forecast | Gymstats";
+    }
+    if (data.is_future) {
+      return lang === "de"
+        ? `RWTH GYM Prognose für ${date} | Gymstats`
+        : `RWTH GYM forecast for ${date} | Gymstats`;
+    }
+    return lang === "de"
+      ? `RWTH GYM am ${date}: Besucherzahlen im Tagesverlauf | Gymstats`
+      : `RWTH GYM occupancy on ${date} | Gymstats`;
+  }
+
+  function dayH1(data) {
+    if (data.is_today) {
+      return lang === "de"
+        ? "Wie voll ist das RWTH GYM gerade?"
+        : "How busy is the RWTH GYM right now?";
+    }
+    if (data.is_future) {
+      return lang === "de" ? "Wie voll wird das RWTH GYM?" : "How busy will the RWTH GYM be?";
+    }
+    return lang === "de" ? "Wie voll war das RWTH GYM?" : "How busy was the RWTH GYM?";
+  }
+
+  function dayChartDesc(data) {
+    const pretty = fmtLongDate.format(dayDate(data.date));
+    const window = data.window || {};
+    const now = number(data.now);
+    const start = number(window.start);
+    const end = number(window.end);
+    const showNow = Boolean(
+      data.is_today && now != null && start != null && end != null && now >= start && now <= end,
+    );
+    if (lang === "de") {
+      return (
+        `Liniendiagramm der Besucherzahlen im RWTH GYM am ${pretty}, ` +
+        "von 06:00 bis Mitternacht. Die durchgezogene Linie zeigt Messwerte, die gestrichelte " +
+        "Linie den erwarteten Verlauf." +
+        (showNow ? " Die senkrechte Markierung zeigt die aktuelle Uhrzeit." : "")
+      );
+    }
+    return (
+      `Line chart of people in the RWTH GYM on ${pretty}, from 06:00 to midnight. ` +
+      "The solid line shows observed readings, the dashed line the expected curve." +
+      (showNow ? " The vertical marker shows the current time." : "")
+    );
+  }
+
+  function languageHref(data) {
+    const base = lang === "de" ? "/en/" : "/";
+    return data.is_today ? base : `${base}?date=${encodeURIComponent(data.date)}`;
+  }
+
+  function updateMetadata(data) {
+    document.title = dayTitle(data);
+    const h1 = document.querySelector("main h1");
+    if (h1) h1.textContent = dayH1(data);
+    if (svg) {
+      svg.setAttribute(
+        "aria-label",
+        `${lang === "de" ? "Der Tag im Detail" : "The day in detail"}: ${fmtLongDate.format(dayDate(data.date))}`,
+      );
+    }
+    setText("chart-desc", dayChartDesc(data));
+    const langSwitch = document.querySelector(".lang-switch");
+    if (langSwitch) langSwitch.setAttribute("href", languageHref(data));
+    if (reading) {
+      if (data.is_today) {
+        reading.setAttribute("aria-live", "polite");
+        reading.setAttribute("aria-atomic", "true");
+      } else {
+        reading.removeAttribute("aria-live");
+        reading.removeAttribute("aria-atomic");
+      }
+    }
+    // Canonical and og:url stay on the language root: date views are not
+    // separate canonical documents.
+  }
+
   function busyContext(data, value, closed = false) {
     const capacity = number(data.capacity);
     const people = number(value);
@@ -174,6 +284,15 @@
   }
 
   function readingFor(data) {
+    if (isClosed(data)) {
+      const people = number(data.current && data.current.people);
+      return {
+        kind: "closed",
+        value: people == null ? "—" : valueLabel(people),
+        unit: lang === "de" ? "geschlossen" : "closed",
+        context: "",
+      };
+    }
     const current = data.current || null;
     const stats = data.stats || {};
     const forecast = forecastSummary(data);
@@ -204,6 +323,72 @@
     return { kind: "none", value: "—", unit: strings.noReadings, context: "" };
   }
 
+  function clockLabel(value) {
+    if (value == null || value === "") return null;
+    const text = String(value);
+    if (/^\d{1,2}:\d{2}/.test(text)) return text.slice(0, 5).padStart(5, "0");
+    // Timestamps from the scraper are Berlin wall time; only parse them when
+    // they carry an explicit offset, otherwise read the HH:MM as written.
+    if (/(Z|[+-]\d{2}:?\d{2})$/.test(text)) {
+      const parsed = new Date(text);
+      return Number.isNaN(parsed.getTime()) ? null : fmtParts.format(parsed);
+    }
+    const match = text.match(/(?:T|\s)(\d{2}:\d{2})/);
+    return match ? match[1] : null;
+  }
+
+  let freshnessNode = null;
+  let staleNode = null;
+
+  function readingNotes() {
+    if (!reading) return null;
+    freshnessNode = freshnessNode || document.getElementById("reading-freshness");
+    staleNode = staleNode || document.getElementById("reading-stale");
+    if (freshnessNode && staleNode) return { freshness: freshnessNode, stale: staleNode };
+    let meta = document.getElementById("reading-meta");
+    if (!meta) {
+      meta = document.createElement("div");
+      meta.id = "reading-meta";
+      meta.className = "reading-meta";
+      const figure = reading.querySelector(".reading-figure");
+      if (figure) figure.insertAdjacentElement("afterend", meta);
+      else reading.appendChild(meta);
+    }
+    if (!freshnessNode) {
+      freshnessNode = document.createElement("span");
+      freshnessNode.id = "reading-freshness";
+      freshnessNode.className = "reading-freshness";
+      meta.appendChild(freshnessNode);
+    }
+    if (!staleNode) {
+      staleNode = document.createElement("span");
+      staleNode.id = "reading-stale";
+      staleNode.className = "reading-stale";
+      meta.appendChild(staleNode);
+    }
+    return { freshness: freshnessNode, stale: staleNode };
+  }
+
+  function updateFreshness(data) {
+    const nodes = readingNotes();
+    if (!nodes) return;
+    const current = data.current || {};
+    // checked_at is the successful scrape time; at is the last value change and
+    // belongs in the FAQ, not in the headline.
+    const checked = clockLabel(current.checked_at) || clockLabel(data.last_scraped);
+    nodes.freshness.textContent = checked
+      ? `${lang === "de" ? "Stand" : "Updated"} ${checked}`
+      : "";
+    nodes.freshness.hidden = !checked;
+    const stale = Boolean(current.stale) || Boolean(data.scrape_error);
+    nodes.stale.textContent = stale
+      ? lang === "de"
+        ? "Messwerte möglicherweise veraltet – die Anzeige aktualisiert sich derzeit nicht."
+        : "Readings may be out of date — the display is not updating right now."
+      : "";
+    nodes.stale.hidden = !stale;
+  }
+
   function updateReading(data) {
     if (!reading) return;
     const view = readingFor(data);
@@ -211,11 +396,12 @@
     setText("current-count", view.value);
     setText("current-unit", view.unit);
     setText("reading-context", view.context);
+    updateFreshness(data);
   }
 
   function updateLegend(data) {
     const observed = Number(data.stats?.observed || 0) > 0;
-    const forecast = Array.isArray(data.forecast) && data.forecast.length > 0;
+    const forecast = !isClosed(data) && forecastSummary(data) !== null;
     const observedItem = document.getElementById("legend-observed-item");
     const forecastItem = document.getElementById("legend-forecast-item");
     const caption = document.getElementById("chart-caption");
@@ -224,10 +410,17 @@
     if (caption) caption.hidden = !observed && !forecast;
   }
 
+  function bestTitle(data) {
+    if (data.is_today || data.is_future) {
+      return lang === "de" ? "Beste Trainingszeit" : "Best time to go";
+    }
+    return lang === "de" ? "Beste Trainingszeit damals" : "Best time that day";
+  }
+
   function updateBestWindows(data) {
     const block = document.getElementById("best-times");
     if (!block) return;
-    setText("best-title", lang === "de" ? "Beste Trainingszeit" : "Best time to go");
+    setText("best-title", bestTitle(data));
     const windows = data.best_windows || {};
     let any = false;
     for (const key of ["morning", "noon", "evening"]) {
@@ -239,13 +432,15 @@
         any = true;
         row.dataset.start = String(window.start ?? "");
         row.dataset.end = String(window.end ?? "");
+        row.classList.toggle("is-past", Boolean(window.past));
         setText(`best-${key}-range`, `${window.from}–${window.to}`);
       } else {
         delete row.dataset.start;
         delete row.dataset.end;
+        row.classList.remove("is-past");
       }
     }
-    block.hidden = !any;
+    block.hidden = isClosed(data) || !any;
   }
 
   function hideBestHighlight() {
@@ -271,8 +466,12 @@
     document.querySelectorAll(".best-slot").forEach((row) => {
       row.addEventListener("pointerenter", () => highlightBestWindow(row));
       row.addEventListener("pointerleave", hideBestHighlight);
-      row.addEventListener("focus", () => highlightBestWindow(row));
-      row.addEventListener("blur", hideBestHighlight);
+      // Older templates made the slots tab stops; keep keyboard highlight only
+      // while the DOM still offers one.
+      if (row.tabIndex >= 0) {
+        row.addEventListener("focus", () => highlightBestWindow(row));
+        row.addEventListener("blur", hideBestHighlight);
+      }
     });
   }
 
@@ -366,8 +565,9 @@
 
   function focusPoint() {
     if (!chart || !chart.points.length) return;
-    const fallback = chart.points[chart.points.length - 1].epoch;
-    const index = nearestIndex(selectedEpoch == null ? fallback : selectedEpoch);
+    const target = selectedEpoch == null ? chart.defaultEpoch : selectedEpoch;
+    if (target == null) return;
+    const index = nearestIndex(target);
     if (index >= 0) showSelection(index, "keyboard");
   }
 
@@ -400,10 +600,15 @@
       }
     }
     const forecastPoints = [];
-    for (const point of data.forecast || []) {
-      const epoch = number(point[0]);
-      const p50 = number(point[2]);
-      if (epoch != null && p50 != null && epoch >= range.start && epoch <= range.end) {
+    if (!isClosed(data)) {
+      for (const point of data.forecast || []) {
+        const epoch = number(point[0]);
+        const p50 = number(point[2]);
+        if (epoch == null || p50 == null) continue;
+        if (epoch < range.start || epoch > range.end) continue;
+        // The gym cannot be occupied after closing; forecast tails are an
+        // artefact of the model, not a plausible visit time.
+        if (!insideOpenHours(epoch, data.date)) continue;
         forecastPoints.push([epoch, p50]);
       }
     }
@@ -419,6 +624,23 @@
       x0 + Math.max(0, Math.min(1, (epoch - range.start) / (range.end - range.start))) * (x1 - x0);
     const yForValue = (value) =>
       y1 - (Math.max(0, Math.min(yMax, value)) / yMax) * (y1 - y0);
+
+    const lastActual = actualPoints.length ? actualPoints[actualPoints.length - 1][0] : null;
+    let peakForecast = null;
+    for (const point of forecastPoints) {
+      if (!peakForecast || point[1] > peakForecast[1]) peakForecast = point;
+    }
+    const nowEpoch = number(data.now);
+    // Default keyboard focus to now/last observed rather than the final
+    // forecast point, which can sit at midnight.
+    const defaultEpoch =
+      data.is_today && nowEpoch != null
+        ? nowEpoch
+        : lastActual != null
+          ? lastActual
+          : peakForecast
+            ? peakForecast[0]
+            : null;
 
     svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
     while (svg.firstChild) svg.removeChild(svg.firstChild);
@@ -484,6 +706,7 @@
         y0,
         y1,
         range,
+        defaultEpoch,
         xForTime,
         yForValue,
         highlight: bestHighlight,
@@ -619,6 +842,7 @@
       y0,
       y1,
       range,
+      defaultEpoch,
       xForTime,
       yForValue,
       hoverLine,
@@ -662,9 +886,11 @@
   function update(data) {
     if (!data) return;
     payload = data;
+    updateMetadata(data);
     updateReading(data);
     updateLegend(data);
     updateBestWindows(data);
+    updateFaq(data);
     draw(data);
   }
 
@@ -679,12 +905,7 @@
   }
 
   function longDate(dateString) {
-    return new Intl.DateTimeFormat(locale, {
-      timeZone: TIME_ZONE,
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    }).format(new Date(`${dateString}T12:00:00Z`));
+    return fmtLongDate.format(dayDate(dateString));
   }
 
   function updateWeek(data) {
@@ -767,10 +988,11 @@
     let answer;
     if (data.is_today) {
       question = lang === "de" ? "Wie voll ist das RWTH GYM gerade?" : "How busy is the RWTH GYM right now?";
-      if (data.current) {
+      if (data.current && number(data.current.people) != null) {
+        const at = clockLabel(data.current.checked_at) || data.current.at || "—";
         answer = lang === "de"
-          ? `Die letzte Messung um ${data.current.at} Uhr zeigt ${valueLabel(data.current.people)} Personen. Die Zahlen werden einmal pro Minute aktualisiert.`
-          : `The latest reading at ${data.current.at} shows ${valueLabel(data.current.people)} people. Our numbers are updated once per minute.`;
+          ? `Die letzte Messung um ${at} Uhr zeigt ${valueLabel(data.current.people)} Personen. Die Zahlen werden einmal pro Minute aktualisiert.`
+          : `The latest reading at ${at} shows ${valueLabel(data.current.people)} people. Our numbers are updated once per minute.`;
       } else {
         answer = lang === "de" ? "Für heute liegt noch keine Messung vor." : "There is no reading for today yet.";
       }
@@ -778,7 +1000,15 @@
       question = lang === "de"
         ? `Wie voll wird das RWTH GYM am ${date}?`
         : `How busy will the RWTH GYM be on ${date}?`;
-      const forecast = (data.forecast || []).map((point) => Number(point[2])).filter(Number.isFinite);
+      const forecast = isClosed(data)
+        ? []
+        : (data.forecast || [])
+            .filter((point) => {
+              const epoch = number(point[0]);
+              return epoch != null && insideOpenHours(epoch, data.date);
+            })
+            .map((point) => Number(point[2]))
+            .filter(Number.isFinite);
       const peak = forecast.length ? Math.round(Math.max(...forecast)) : null;
       answer = peak == null
         ? (lang === "de" ? "Für diesen Tag liegt noch keine Prognose vor." : "There is no forecast for this day yet.")
@@ -813,56 +1043,110 @@
         : (lang === "de" ? "Für diesen Tag liegen keine Messwerte vor." : "There are no readings for this day.");
   }
 
-  function applyDay(data, push = true) {
+  const daySection = document.getElementById("day");
+  let navToken = 0;
+  let navController = null;
+  let refreshTimer = 0;
+  let rollingOver = false;
+
+  function setBusy(busy) {
+    if (!daySection) return;
+    if (busy) daySection.setAttribute("aria-busy", "true");
+    else daySection.removeAttribute("aria-busy");
+  }
+
+  function focusSelectedDay() {
+    const selected = document.querySelector(".week .day.is-selected");
+    if (selected) selected.focus({ preventScroll: true });
+  }
+
+  function applyDay(data, { push = false, focus = false } = {}) {
+    if (!data || !data.date) return;
     const url = new URL(location.href);
     if (data.is_today) url.searchParams.delete("date");
     else url.searchParams.set("date", data.date);
     url.hash = "";
-    if (push) history.pushState({ date: data.date }, "", url);
+    // One history entry per user action, and none when the URL is unchanged
+    // (clicking the already selected day).
+    if (push && url.toString() !== location.href) {
+      history.pushState({ date: data.date }, "", url);
+    }
     update(data);
     updateWeek(data);
-    updateFaq(data);
+    if (focus) focusSelectedDay();
   }
 
-  async function navigateTo(date, push = true) {
+  async function navigateTo(date, { push = true, focus = true } = {}) {
+    const token = ++navToken;
+    if (navController) navController.abort();
+    navController = typeof AbortController === "function" ? new AbortController() : null;
     const cached = cachedDay(date);
     if (cached) {
-      applyDay(cached, push);
-      if (cached.is_today) {
-        // Let the background request below refresh today's live reading.
-      } else {
+      applyDay(cached, { push, focus });
+      if (!cached.is_today) {
+        setBusy(false);
         return;
       }
+      // Today's cache paints immediately; the refresh below must not push a
+      // second history entry. Keep focus on so it survives the week rebuild.
+      push = false;
     }
+    setBusy(true);
     const query = date ? `?date=${encodeURIComponent(date)}` : "";
     try {
       const response = await fetch(`/api/day${query}`, {
         cache: "no-store",
         headers: { Accept: "application/json" },
+        signal: navController ? navController.signal : undefined,
       });
       if (!response.ok) throw new Error("day request failed");
       const data = await response.json();
+      if (token !== navToken) return;
       cacheDay(data);
-      applyDay(data, push);
-    } catch {
+      applyDay(data, { push, focus });
+    } catch (error) {
+      if (token !== navToken || (error && error.name === "AbortError")) return;
       if (cached) return;
       const url = new URL(location.href);
       if (date) url.searchParams.set("date", date);
       else url.searchParams.delete("date");
-      location.href = url.toString();
+      location.assign(url.toString());
+    } finally {
+      if (token === navToken) setBusy(false);
     }
   }
 
+  function rollOver() {
+    if (rollingOver) return;
+    rollingOver = true;
+    // Stop refreshing yesterday before the full reload.
+    if (refreshTimer) {
+      clearInterval(refreshTimer);
+      refreshTimer = 0;
+    }
+    location.assign(langRoot());
+  }
+
   async function refresh() {
-    if (!payload || !payload.is_today) return;
+    if (rollingOver || !payload || !payload.is_today) return;
+    if (todayString() !== payload.date) {
+      rollOver();
+      return;
+    }
+    const date = payload.date;
     try {
-      const response = await fetch(`/api/day?date=${encodeURIComponent(payload.date)}`, {
+      const response = await fetch(`/api/day?date=${encodeURIComponent(date)}`, {
         cache: "no-store",
         headers: { Accept: "application/json" },
       });
       if (!response.ok) return;
       const data = await response.json();
-      if (data && data.date === payload.date) {
+      if (rollingOver || !payload || payload.date !== date) return;
+      if (todayString() !== payload.date) {
+        rollOver();
+        return;
+      }
+      if (data && data.date === date) {
         cacheDay(data);
         update(data);
       }
@@ -871,7 +1155,7 @@
     }
   }
 
-  draw(payload);
+  update(payload);
   bindBestWindows();
   syncTodayLink();
   window.addEventListener("resize", syncTodayLink);
@@ -925,7 +1209,7 @@
 
   if (payload.is_today) {
     refresh();
-    setInterval(() => {
+    refreshTimer = setInterval(() => {
       if (!document.hidden) refresh();
     }, 60_000);
     document.addEventListener("visibilitychange", () => {
@@ -945,6 +1229,6 @@
 
   window.addEventListener("popstate", () => {
     const date = new URL(location.href).searchParams.get("date");
-    navigateTo(date, false);
+    navigateTo(date, { push: false, focus: true });
   });
 })();

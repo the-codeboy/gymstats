@@ -3,32 +3,32 @@
 
   const root = document.documentElement;
   const themeKey = "gymstats-theme";
-  const langKey = "gymstats-lang";
+  const autoLangKey = "gymstats-lang-auto";
 
-  function stored(key) {
+  function stored(storage, key) {
     try {
-      return localStorage.getItem(key);
+      return storage.getItem(key);
     } catch {
       return null;
     }
   }
 
-  // Default language follows the browser until the visitor chooses DE or EN.
-  const currentLang = root.lang === "de" ? "de" : "en";
-  const savedLang = stored(langKey);
-  const browserLang = (navigator.languages?.[0] || navigator.language || "").toLowerCase();
-  const desiredLang = savedLang === "de" || savedLang === "en" ? savedLang : browserLang.startsWith("de") ? "de" : "en";
-  const atGermanRoot = location.pathname === "/" || location.pathname === "/de/";
-  if (
-    (savedLang && savedLang !== currentLang) ||
-    (!savedLang && currentLang === "de" && desiredLang === "en" && atGermanRoot)
-  ) {
-    const url = new URL(location.href);
-    url.pathname = desiredLang === "de" ? "/" : "/en/";
-    location.replace(url.toString());
+  // The URL owns the language: /en/ is always English and / is always German.
+  // Only a bare "/" on the first visit in a session may pick English from the
+  // browser; the session marker stops it from redirecting again (or looping).
+  const bareRoot = location.pathname === "/" && !location.search && !location.hash;
+  if (bareRoot && !stored(sessionStorage, autoLangKey)) {
+    try {
+      sessionStorage.setItem(autoLangKey, "1");
+    } catch {
+      // Without session storage a redirect would still not loop: replace()
+      // removes the bare "/" entry from history.
+    }
+    const browserLang = (navigator.languages?.[0] || navigator.language || "").toLowerCase();
+    if (!browserLang.startsWith("de")) location.replace("/en/");
   }
 
-  const savedTheme = stored(themeKey);
+  const savedTheme = stored(localStorage, themeKey);
   const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   const initial = savedTheme === "dark" || savedTheme === "light" ? savedTheme : systemDark ? "dark" : "light";
   root.dataset.theme = initial;
@@ -63,16 +63,6 @@
     if (button) {
       button.addEventListener("click", () => {
         setTheme(root.dataset.theme === "dark" ? "light" : "dark");
-      });
-    }
-    const langSwitch = document.querySelector(".lang-switch");
-    if (langSwitch) {
-      langSwitch.addEventListener("click", () => {
-        try {
-          localStorage.setItem(langKey, langSwitch.getAttribute("hreflang"));
-        } catch {
-          // The destination URL still selects the language.
-        }
       });
     }
   });

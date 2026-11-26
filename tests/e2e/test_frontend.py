@@ -3,8 +3,9 @@ from __future__ import annotations
 import json
 import os
 import threading
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 import requests
@@ -17,6 +18,92 @@ from gymstats.web.app import create_app
 pytestmark = pytest.mark.e2e
 
 SCREENSHOTS = Path(__file__).parent / "screenshots"
+BERLIN = ZoneInfo("Europe/Berlin")
+MONTHS = {
+    "de": (
+        "Januar",
+        "Februar",
+        "März",
+        "April",
+        "Mai",
+        "Juni",
+        "Juli",
+        "August",
+        "September",
+        "Oktober",
+        "November",
+        "Dezember",
+    ),
+    "en": (
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ),
+}
+
+
+def _short_date(day: date, lang: str) -> str:
+    month = MONTHS[lang][day.month - 1]
+    return f"{day.day}. {month} {day.year}" if lang == "de" else f"{day.day} {month} {day.year}"
+
+
+def _open_hours(day: date) -> tuple[int, int]:
+    return (10, 22) if day.weekday() >= 5 else (7, 23)
+
+
+def _forecast_in_open_hours(payload: dict) -> bool:
+    day = date.fromisoformat(payload["date"])
+    start, end = _open_hours(day)
+    for point in payload.get("forecast") or []:
+        moment = datetime.fromtimestamp(point[0] / 1000, BERLIN)
+        if start <= moment.hour < end:
+            return True
+    return False
+
+
+def _closed(payload: dict) -> bool:
+    return bool(payload.get("is_closed")) or bool(
+        (payload.get("current") or {}).get("verdict") == "closed"
+    )
+
+
+def _expected_title(payload: dict, lang: str) -> str:
+    day = date.fromisoformat(payload["date"])
+    short = _short_date(day, lang)
+    if payload["is_today"]:
+        return (
+            "RWTH GYM: Aktuelle Besucherzahl und Prognose | Gymstats"
+            if lang == "de"
+            else "RWTH GYM occupancy: live count and forecast | Gymstats"
+        )
+    if payload["is_future"]:
+        return (
+            f"RWTH GYM Prognose für {short} | Gymstats"
+            if lang == "de"
+            else f"RWTH GYM forecast for {short} | Gymstats"
+        )
+    return (
+        f"RWTH GYM am {short}: Besucherzahlen im Tagesverlauf | Gymstats"
+        if lang == "de"
+        else f"RWTH GYM occupancy on {short} | Gymstats"
+    )
+
+
+def _expected_h1(payload: dict, lang: str) -> str:
+    if payload["is_today"]:
+        return "Wie voll ist das RWTH GYM gerade?" if lang == "de" else "How busy is the RWTH GYM right now?"
+    if payload["is_future"]:
+        return "Wie voll wird das RWTH GYM?" if lang == "de" else "How busy will the RWTH GYM be?"
+    return "Wie voll war das RWTH GYM?" if lang == "de" else "How busy was the RWTH GYM?"
 
 
 @pytest.fixture(scope="module")
@@ -89,7 +176,13 @@ def _check_page(page: Page, url: str, shot: str, *, mobile: bool = False) -> Non
     assert page.locator(".faq-item").count() >= 5
     assert page.locator(".faq-item p").first.is_visible()
     chart_payload = json.loads(page.locator("#initial-data").inner_text())
-    if chart_payload.get("best_windows"):
+    closed = _closed(chart_payload)
+    forecast_visible = (
+        bool(chart_payload.get("forecast"))
+        and not closed
+        and _forecast_in_open_hours(chart_payload)
+    )
+    if chart_payload.get("best_windows") and not closed:
         visible_slots = page.locator(".best-slot:visible")
         assert visible_slots.count() >= 1
         assert "–" in visible_slots.first.inner_text()
@@ -100,13 +193,20 @@ def _check_page(page: Page, url: str, shot: str, *, mobile: bool = False) -> Non
             "Beste Trainingszeit damals" if german else "Best time that day"
         )
         assert page.locator("#best-title").inner_text() == expected_title
+        for key in ("morning", "noon", "evening"):
+            window = chart_payload["best_windows"].get(key)
+            if window and window.get("past"):
+                classes = page.locator(f"#best-{key}").get_attribute("class") or ""
+                assert "is-past" in classes
+    if closed:
+        assert page.locator("#best-times").is_hidden()
     observed_legend = page.locator("#legend-observed-item")
     forecast_legend = page.locator("#legend-forecast-item")
     if chart_payload["stats"]["observed"]:
         assert observed_legend.is_visible()
     else:
         assert not observed_legend.is_visible()
-    if chart_payload["forecast"]:
+    if forecast_visible:
         assert forecast_legend.is_visible()
     else:
         assert not forecast_legend.is_visible()
@@ -134,7 +234,7 @@ def _check_page(page: Page, url: str, shot: str, *, mobile: bool = False) -> Non
 
     svg = page.locator("#chart-svg")
     assert svg.locator("path").count() >= 1
-    if chart_payload["forecast"]:
+    if forecast_visible:
         assert svg.locator(".forecast-path, .forecast-dot").count() >= 1
     if any(point[1] is not None for point in chart_payload["actual"]):
         # A single reading is drawn as a dot, not a path.
@@ -303,3 +403,228 @@ def test_frontend_pages_and_interactions(live_server: str, browser: Browser) -> 
     context.close()
 
     assert not console_errors, "\n".join(console_errors)
+
+
+def test_client_navigation_metadata_and_history(live_server: str, browser: Browser) -> None:
+    today_payload = _api(live_server, "/api/day")
+    today = date.fromisoformat(today_payload["date"])
+    past = None
+    for candidate in (
+        (today - timedelta(days=1)).isoformat(),
+        today_payload["week"]["prev"],
+        today_payload["range"]["first"],
+    ):
+        if not candidate:
+            continue
+        response = requests.get(f"{live_server}/api/day?date={candidate}", timeout=60)
+        if response.status_code == 200 and not response.json()["is_today"]:
+            past = response.json()["date"]
+            break
+    assert past, "no past day available for the navigation check"
+
+    context = browser.new_context(
+        viewport={"width": 1440, "height": 900}, locale="de-DE", timezone_id="Europe/Berlin"
+    )
+    page = context.new_page()
+    page.goto(f"{live_server}/?date={past}", wait_until="networkidle")
+    page.locator(".chart-overlay").wait_for(state="attached", timeout=15_000)
+
+    selected = page.locator(".day.is-selected")
+    expect(selected).to_have_count(1)
+    # Initial paint must not steal keyboard focus.
+    assert not page.evaluate("document.activeElement?.classList.contains('day')")
+    assert page.locator(".reading").get_attribute("aria-live") is None
+
+    canonical = page.locator('link[rel="canonical"]').get_attribute("href")
+    og_url = page.locator('meta[property="og:url"]').get_attribute("content")
+    start_length = page.evaluate("history.length")
+
+    # Clicking the already selected day is a no-op for history.
+    selected.click()
+    page.wait_for_timeout(400)
+    assert page.evaluate("history.length") == start_length
+    assert f"date={past}" in page.url
+
+    other = page.locator(".day[href]:not(.is-selected)").first
+    other_date = other.get_attribute("href").split("date=")[1]
+    before = page.url
+    other.click()
+    page.wait_for_function("url => location.href !== url", arg=before)
+    page.wait_for_timeout(300)
+    assert other_date in page.url
+    assert page.evaluate("history.length") == start_length + 1
+
+    other_payload = _api(live_server, f"/api/day?date={other_date}")
+    other_short = _short_date(date.fromisoformat(other_date), "de")
+    expect(page).to_have_title(_expected_title(other_payload, "de"))
+    expect(page.locator("main h1")).to_have_text(_expected_h1(other_payload, "de"))
+    chart_label = page.locator("#chart-svg").get_attribute("aria-label")
+    assert chart_label.startswith("Der Tag im Detail: ")
+    assert other_short in chart_label
+    assert page.locator(".lang-switch").get_attribute("href") == f"/en/?date={other_date}"
+    assert page.locator('link[rel="canonical"]').get_attribute("href") == canonical
+    assert page.locator('meta[property="og:url"]').get_attribute("content") == og_url
+
+    page.go_back()
+    page.wait_for_function(
+        "date => new URL(location.href).searchParams.get('date') === date", arg=past
+    )
+    page.wait_for_function("document.activeElement?.classList.contains('is-selected')")
+
+    day = date.fromisoformat(past)
+    short = _short_date(day, "de")
+    expect(page).to_have_title(
+        f"RWTH GYM am {short}: Besucherzahlen im Tagesverlauf | Gymstats"
+    )
+    expect(page.locator("main h1")).to_have_text("Wie voll war das RWTH GYM?")
+    chart_label = page.locator("#chart-svg").get_attribute("aria-label")
+    assert chart_label.startswith("Der Tag im Detail: ")
+    assert short in chart_label
+    expect(page.locator("#chart-desc")).to_contain_text(short)
+    assert page.locator(".lang-switch").get_attribute("href") == f"/en/?date={past}"
+    assert page.locator('link[rel="canonical"]').get_attribute("href") == canonical
+    assert page.locator('meta[property="og:url"]').get_attribute("content") == og_url
+    assert page.locator(".reading").get_attribute("aria-live") is None
+
+    page.go_forward()
+    page.wait_for_function(
+        "date => new URL(location.href).searchParams.get('date') === date", arg=other_date
+    )
+    expect(page.locator(".day.is-selected")).to_have_attribute("href", f"?date={other_date}")
+    context.close()
+
+
+def test_cached_today_does_not_push_twice(live_server: str, browser: Browser) -> None:
+    context = browser.new_context(
+        viewport={"width": 1440, "height": 900}, locale="de-DE", timezone_id="Europe/Berlin"
+    )
+    page = context.new_page()
+    page.goto(f"{live_server}/", wait_until="networkidle")
+    page.locator(".chart-overlay").wait_for(state="attached", timeout=15_000)
+    start_length = page.evaluate("history.length")
+
+    other = page.locator(".day[href]:not(.is-today)").first
+    other_date = other.get_attribute("href").split("date=")[1]
+    other.click()
+    page.wait_for_function(
+        "date => new URL(location.href).searchParams.get('date') === date", arg=other_date
+    )
+    assert page.evaluate("history.length") == start_length + 1
+
+    # Today is still in the 20 s cache; the cached paint and the refresh that
+    # follows it must share a single history entry.
+    page.locator(".day.is-today").click()
+    page.wait_for_function("url => location.href === url", arg=f"{live_server}/")
+    page.wait_for_timeout(300)
+    page.wait_for_function("document.activeElement?.classList.contains('is-selected')")
+    assert page.evaluate("history.length") == start_length + 2
+    context.close()
+
+
+def test_language_url_first(live_server: str, browser: Browser) -> None:
+    context = browser.new_context(
+        viewport={"width": 1440, "height": 900}, locale="de-DE", timezone_id="Europe/Berlin"
+    )
+    page = context.new_page()
+    page.goto(f"{live_server}/", wait_until="networkidle")
+    expect(page.locator("html")).to_have_attribute("lang", "de")
+
+    # A stored German preference must not override an explicit English URL.
+    page.evaluate("localStorage.setItem('gymstats-lang', 'de')")
+    page.goto(f"{live_server}/en/", wait_until="networkidle")
+    assert page.url.rstrip("/").endswith("/en")
+    expect(page.locator("html")).to_have_attribute("lang", "en")
+
+    # DE -> EN -> Back returns to German because the URL wins.
+    page.goto(f"{live_server}/", wait_until="networkidle")
+    page.locator(".lang-switch").click()
+    page.wait_for_function("location.pathname === '/en/'")
+    expect(page.locator("html")).to_have_attribute("lang", "en")
+    page.go_back()
+    page.wait_for_function("location.pathname === '/'")
+    expect(page.locator("html")).to_have_attribute("lang", "de")
+    context.close()
+
+    # Browser-language auto-selection only on the first bare "/" of a session.
+    auto = browser.new_context(
+        viewport={"width": 1440, "height": 900}, locale="en-US", timezone_id="Europe/Berlin"
+    )
+    auto_page = auto.new_page()
+    auto_page.goto(f"{live_server}/", wait_until="networkidle")
+    auto_page.wait_for_function("location.pathname === '/en/'")
+    expect(auto_page.locator("html")).to_have_attribute("lang", "en")
+    auto_page.goto(f"{live_server}/", wait_until="networkidle")
+    expect(auto_page.locator("html")).to_have_attribute("lang", "de")
+    auto.close()
+
+
+def test_freshness_closed_and_chart_integrity(live_server: str, browser: Browser) -> None:
+    base = _api(live_server, "/api/day")
+    context = browser.new_context(
+        viewport={"width": 1440, "height": 900}, locale="de-DE", timezone_id="Europe/Berlin"
+    )
+    page = context.new_page()
+    page.goto(f"{live_server}/", wait_until="networkidle")
+    page.locator(".chart-overlay").wait_for(state="attached", timeout=15_000)
+
+    state = {"payload": base}
+    page.route(
+        "**/api/day*",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(state["payload"]),
+        ),
+    )
+
+    fresh = json.loads(json.dumps(base))
+    fresh["is_closed"] = False
+    fresh["scrape_error"] = None
+    fresh["current"] = {
+        **(fresh.get("current") or {}),
+        "people": 77.0,
+        "at": "00:12",
+        "checked_at": "00:14",
+        "verdict": "typical",
+        "stale": False,
+    }
+    state["payload"] = fresh
+    page.evaluate("document.dispatchEvent(new Event('gymstats:refresh'))")
+    expect(page.locator("#current-count")).to_have_text("77")
+    expect(page.locator("#current-unit")).to_have_text("Personen im RWTH GYM")
+    expect(page.locator("#reading-freshness")).to_have_text("Stand 00:14")
+    expect(page.locator("#reading-stale")).to_be_hidden()
+    # The FAQ follows the scrape time, not the last value change.
+    expect(page.locator(".faq-item p").first).to_contain_text("00:14")
+
+    day = date.fromisoformat(base["date"])
+
+    def epoch(hour: int, minute: int) -> int:
+        return int(datetime.combine(day, time(hour, minute), tzinfo=BERLIN).timestamp() * 1000)
+
+    closed = json.loads(json.dumps(fresh))
+    closed["is_closed"] = True
+    closed["current"] = {
+        "people": 7.0,
+        "at": "22:35",
+        "checked_at": "22:41",
+        "percentile": 40,
+        "verdict": "closed",
+        "stale": True,
+    }
+    # Forecast tails after closing must stay out of the chart, tooltip and
+    # keyboard points.
+    closed["forecast"] = [
+        [epoch(23, 15), 5.0, 10.0, 15.0],
+        [epoch(23, 45), 3.0, 8.0, 12.0],
+    ]
+    state["payload"] = closed
+    page.evaluate("document.dispatchEvent(new Event('gymstats:refresh'))")
+    expect(page.locator("#current-unit")).to_have_text("geschlossen")
+    expect(page.locator("#best-times")).to_be_hidden()
+    expect(page.locator("#legend-forecast-item")).to_be_hidden()
+    expect(page.locator("#reading-freshness")).to_have_text("Stand 22:41")
+    expect(page.locator("#reading-stale")).to_be_visible()
+    expect(page.locator(".faq-item p").first).to_contain_text("22:41")
+    assert page.locator("#chart-svg .forecast-path, #chart-svg .forecast-dot").count() == 0
+    context.close()
