@@ -953,11 +953,11 @@
     nav.appendChild(list);
     nav.appendChild(step(data.week.next, data.week.can_next, "→"));
     old.replaceWith(nav);
-    centerWeekSelected();
+    centerWeekSelected("smooth");
     syncTodayLink();
   }
 
-  function centerWeekSelected() {
+  function centerWeekSelected(behavior = "auto") {
     const list = document.querySelector(".weekdays");
     const selected = list && list.querySelector(".day.is-selected");
     if (!list || !selected || list.scrollWidth <= list.clientWidth + 1) return;
@@ -967,7 +967,21 @@
       list.scrollLeft +
       (cellRect.left - listRect.left) -
       (list.clientWidth - cellRect.width) / 2;
-    list.scrollTo({ left: Math.max(0, target), behavior: "auto" });
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const actual = reduceMotion ? "auto" : behavior;
+    list.scrollTo({ left: Math.max(0, target), behavior: actual });
+    if (actual === "smooth") {
+      // The Today button depends on whether the today cell is inside the
+      // scroll viewport, so re-check once the scroll settles.
+      let done = false;
+      const settle = () => {
+        if (done) return;
+        done = true;
+        syncTodayLink();
+      };
+      list.addEventListener("scrollend", settle, { once: true });
+      window.setTimeout(settle, 450);
+    }
   }
 
   function syncTodayLink() {

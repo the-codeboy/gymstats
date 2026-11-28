@@ -387,7 +387,7 @@ def test_frontend_pages_and_interactions(live_server: str, browser: Browser) -> 
     mobile_page.goto(f"{live_server}/?date={other_day}", wait_until="networkidle")
     assert mobile_page.locator("#week-today").is_visible()
     mobile_page.locator("#week-today a").click()
-    mobile_page.wait_for_timeout(300)
+    mobile_page.wait_for_timeout(600)
     assert mobile_page.locator("#week-today").is_hidden()
     mobile.close()
 

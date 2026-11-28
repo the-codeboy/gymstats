@@ -76,6 +76,29 @@ a:hover {
   text-decoration-thickness: 0.12em;
 }
 
+a,
+button,
+.day,
+.week-step,
+.best-slot,
+.lang-switch,
+.today-jump,
+.theme-switch {
+  transition:
+    color 140ms ease-out,
+    background-color 140ms ease-out,
+    border-color 140ms ease-out,
+    opacity 140ms ease-out,
+    transform 140ms ease-out;
+}
+
+.day:active,
+.week-step:active,
+.today-jump:active,
+.theme-switch:active {
+  transform: scale(0.97);
+}
+
 p,
 ul,
 ol,
@@ -241,6 +264,11 @@ h3 {
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
+  transition: transform 140ms ease-out;
+}
+
+.theme-switch:active .theme-icon {
+  transform: scale(0.88);
 }
 
 .theme-icon-sun {
