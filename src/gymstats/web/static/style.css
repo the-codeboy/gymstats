@@ -878,6 +878,12 @@ a:focus-visible {
     display: flex;
   }
 
+  /* At the week edges keep three visible cells instead of leaving a hole. */
+  .weekdays:has(li:first-child .day.is-selected) li:nth-child(-n + 3),
+  .weekdays:has(li:last-child .day.is-selected) li:nth-last-child(-n + 3) {
+    display: flex;
+  }
+
   .weekdays li > .day {
     flex: 1;
   }
