@@ -367,7 +367,7 @@
     staleNode.hidden = !stale;
   }
 
-  function updateReading(data) {
+  function updateReading(data, animate = false) {
     if (!reading) return;
     const view = readingFor(data);
     reading.className = `reading is-${view.kind}`;
@@ -375,6 +375,11 @@
     setText("current-unit", view.unit);
     setText("reading-context", view.context);
     updateStale(data);
+    if (animate) {
+      reading.classList.remove("is-updating");
+      void reading.offsetWidth;
+      reading.classList.add("is-updating");
+    }
   }
 
   function updateLegend(data) {
@@ -929,11 +934,11 @@
     }
   }
 
-  function update(data) {
+  function update(data, { animate = false } = {}) {
     if (!data) return;
     payload = data;
     updateMetadata(data);
-    updateReading(data);
+    updateReading(data, animate);
     updateLegend(data);
     updateBestWindows(data);
     updateFaq(data);
@@ -1001,7 +1006,10 @@
     }
     nav.appendChild(list);
     nav.appendChild(step(data.week.next, data.week.can_next, "→"));
+    const previousScroll = old.querySelector(".weekdays")?.scrollLeft ?? 0;
     old.replaceWith(nav);
+    const newList = nav.querySelector(".weekdays");
+    if (newList) newList.scrollLeft = previousScroll;
     centerWeekSelected("smooth");
     syncTodayLink();
   }
@@ -1153,7 +1161,7 @@
     if (push && url.toString() !== location.href) {
       history.pushState({ date: data.date }, "", url);
     }
-    update(data);
+    update(data, { animate: true });
     updateWeek(data);
     if (focus) focusSelectedDay();
   }

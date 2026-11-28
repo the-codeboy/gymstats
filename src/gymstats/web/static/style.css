@@ -914,6 +914,10 @@ a:focus-visible {
 }
 
 @media (max-width: 520px) {
+  .reading {
+    min-height: 108px;
+  }
+
   .week {
     grid-template-columns: 32px minmax(0, 1fr) 32px;
   }
@@ -922,7 +926,6 @@ a:focus-visible {
     display: flex;
     overflow-x: auto;
     overflow-y: hidden;
-    scroll-snap-type: x proximity;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
   }
@@ -935,7 +938,13 @@ a:focus-visible {
     display: flex;
     flex: 0 0 33.3333%;
     min-width: 0;
-    scroll-snap-align: center;
+  }
+
+  /* Keep the action's column reserved so showing/hiding it never shifts the
+     headline or the chart while the date strip moves. */
+  .week-today[hidden] {
+    display: block !important;
+    visibility: hidden;
   }
 
   .weekdays li > .day {
@@ -967,6 +976,40 @@ a:focus-visible {
 
   .day-number {
     font-size: 0.9rem;
+  }
+}
+
+@keyframes reading-in {
+  from {
+    opacity: 0.55;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes forecast-band-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.reading.is-updating .reading-figure {
+  animation: reading-in 220ms ease-out;
+}
+
+#chart-svg .forecast-band {
+  animation: forecast-band-in 260ms ease-out;
+}
+
+@media (max-width: 335px) {
+  .reading {
+    min-height: 128px;
   }
 }
 
