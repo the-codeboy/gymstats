@@ -603,6 +603,7 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "chart_desc": chart_desc,
         "legend_observed": "Gemessen" if lang == "de" else "Observed",
         "legend_forecast": "Prognose" if lang == "de" else "Forecast",
+        "legend_range": "Prognosebereich" if lang == "de" else "Forecast range",
         "no_js": no_js,
         "faq_title": "FAQ",
         "faq": faq,

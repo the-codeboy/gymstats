@@ -380,11 +380,24 @@
   function updateLegend(data) {
     const observed = Number(data.stats?.observed || 0) > 0;
     const forecast = !isClosed(data) && forecastSummary(data) !== null;
+    const range =
+      forecast &&
+      (data.forecast || []).some((point) => {
+        const epoch = number(point[0]);
+        return (
+          epoch != null &&
+          insideChartHours(epoch, data.date) &&
+          number(point[1]) != null &&
+          number(point[3]) != null
+        );
+      });
     const observedItem = document.getElementById("legend-observed-item");
     const forecastItem = document.getElementById("legend-forecast-item");
+    const rangeItem = document.getElementById("legend-range-item");
     const caption = document.getElementById("chart-caption");
     if (observedItem) observedItem.hidden = !observed;
     if (forecastItem) forecastItem.hidden = !forecast;
+    if (rangeItem) rangeItem.hidden = !range;
     if (caption) caption.hidden = !observed && !forecast;
   }
 
@@ -573,6 +586,7 @@
       }
     }
     const forecastPoints = [];
+    const forecastBand = [];
     if (!isClosed(data)) {
       for (const point of data.forecast || []) {
         const epoch = number(point[0]);
@@ -583,6 +597,11 @@
         // but drop everything after it.
         if (!insideChartHours(epoch, data.date)) continue;
         forecastPoints.push([epoch, p50]);
+        const p10 = number(point[1]);
+        const p90 = number(point[3]);
+        if (p10 != null && p90 != null) {
+          forecastBand.push([epoch, Math.min(p10, p90), Math.max(p10, p90)]);
+        }
       }
     }
 
@@ -622,6 +641,19 @@
     const clip = el("clipPath", { id: "chart-plot-clip" });
     clip.appendChild(el("rect", { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }));
     defs.appendChild(clip);
+
+    const bandPattern = el("pattern", {
+      id: "forecast-range",
+      width: "7",
+      height: "7",
+      patternUnits: "userSpaceOnUse",
+      patternTransform: "rotate(45)",
+    });
+    bandPattern.appendChild(el("rect", { width: "7", height: "7", class: "forecast-band-bg" }));
+    bandPattern.appendChild(
+      el("line", { x1: "0", y1: "0", x2: "0", y2: "7", class: "forecast-band-line" }),
+    );
+    defs.appendChild(bandPattern);
     svg.appendChild(defs);
 
     const bestHighlight = el("rect", {
@@ -709,6 +741,23 @@
         highlight: bestHighlight,
       };
       return;
+    }
+
+    if (forecastBand.length >= 2) {
+      const band = el("path", {
+        class: "forecast-band",
+        "clip-path": "url(#chart-plot-clip)",
+      });
+      let d = "";
+      forecastBand.forEach((point, index) => {
+        d += `${index ? "L" : "M"}${xForTime(point[0])},${yForValue(point[2])}`;
+      });
+      for (let index = forecastBand.length - 1; index >= 0; index -= 1) {
+        const point = forecastBand[index];
+        d += `L${xForTime(point[0])},${yForValue(point[1])}`;
+      }
+      band.setAttribute("d", `${d}Z`);
+      svg.appendChild(band);
     }
 
     if (forecastPoints.length >= 2) {

@@ -202,14 +202,19 @@ def _check_page(page: Page, url: str, shot: str, *, mobile: bool = False) -> Non
         assert x_labels[-1] == "23:00"
     observed_legend = page.locator("#legend-observed-item")
     forecast_legend = page.locator("#legend-forecast-item")
+    range_legend = page.locator("#legend-range-item")
     if chart_payload["stats"]["observed"]:
         assert observed_legend.is_visible()
     else:
         assert not observed_legend.is_visible()
     if forecast_visible:
         assert forecast_legend.is_visible()
+        assert range_legend.is_visible()
+        assert page.locator("#chart-svg .forecast-band").count() == 1
     else:
         assert not forecast_legend.is_visible()
+        assert not range_legend.is_visible()
+        assert page.locator("#chart-svg .forecast-band").count() == 0
 
     scripts = page.locator('script[type="application/ld+json"]')
     assert scripts.count() == 3

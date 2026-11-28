@@ -123,6 +123,7 @@
           <ul class="legend" id="chart-legend">
             <li id="legend-observed-item"{% if not payload.stats.observed %} hidden{% endif %}><span class="legend-line legend-observed" aria-hidden="true"></span>{{ copy.legend_observed }}</li>
             <li id="legend-forecast-item"{% if not payload.forecast %} hidden{% endif %}><span class="legend-line legend-forecast" aria-hidden="true"></span>{{ copy.legend_forecast }}</li>
+            <li id="legend-range-item"{% if not payload.forecast %} hidden{% endif %}><span class="legend-range-swatch" aria-hidden="true"></span>{{ copy.legend_range }}</li>
           </ul>
         </figcaption>
         <noscript><p class="chart-noscript">{{ copy.no_js }}</p></noscript>

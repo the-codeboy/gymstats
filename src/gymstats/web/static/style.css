@@ -544,6 +544,21 @@ main {
   fill: var(--ink);
 }
 
+#chart-svg .forecast-band {
+  fill: url(#forecast-range);
+}
+
+#chart-svg .forecast-band-bg {
+  fill: var(--forecast);
+  opacity: 0.06;
+}
+
+#chart-svg .forecast-band-line {
+  stroke: var(--forecast);
+  stroke-width: 1;
+  opacity: 0.22;
+}
+
 #chart-svg .forecast-path {
   fill: none;
   stroke: var(--forecast);
@@ -669,6 +684,19 @@ main {
 .legend-forecast {
   border-top-style: dashed;
   border-top-color: var(--forecast);
+}
+
+.legend-range-swatch {
+  display: inline-block;
+  width: 20px;
+  height: 10px;
+  border: 1px solid var(--line);
+  background: repeating-linear-gradient(
+    45deg,
+    transparent 0 3px,
+    var(--forecast) 3px 4px
+  );
+  opacity: 0.72;
 }
 
 .chart-noscript {
