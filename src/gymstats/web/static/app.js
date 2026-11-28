@@ -708,10 +708,10 @@
     }
     if (data.chart && !isClosed(data)) {
       const boundaries = [
-        [data.chart.open, lang === "de" ? "öffnet" : "open"],
-        [data.chart.close, lang === "de" ? "schließt" : "close"],
+        [data.chart.open, lang === "de" ? "öffnet" : "open", "start", 5],
+        [data.chart.close, lang === "de" ? "schließt" : "close", "end", -5],
       ];
-      for (const [epoch, label] of boundaries) {
+      for (const [epoch, label, anchor, offset] of boundaries) {
         if (!Number.isFinite(epoch) || epoch < range.start || epoch > range.end) continue;
         const x = xForTime(epoch);
         grid.appendChild(
@@ -719,9 +719,9 @@
         );
         const text = el("text", {
           class: "day-boundary-label",
-          x,
+          x: x + offset,
           y: y0 + 9,
-          "text-anchor": x <= x0 + 2 ? "start" : x >= x1 - 2 ? "end" : "middle",
+          "text-anchor": anchor,
         });
         text.textContent = label;
         grid.appendChild(text);
