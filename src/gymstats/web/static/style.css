@@ -337,6 +337,11 @@ main {
   line-height: 1.35;
 }
 
+/* Reserve the longest label so changing busy states never reflows the line. */
+.reading-context:not(:empty) {
+  min-width: 8rem;
+}
+
 .reading-context:not(:empty)::before {
   content: "·";
   margin-right: 8px;
