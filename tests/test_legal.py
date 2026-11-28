@@ -118,7 +118,7 @@ def test_unknown_route_is_localized(pages) -> None:
     assert "Seite nicht gefunden" in html
     assert "Keine Daten für dieses Datum" not in html
     assert f'style.css?v={ASSET_VERSION}' in html
-    assert "?v=2" not in html
+    assert '?v=2"' not in html
 
     en = client.get("/en/missing-page")
     assert en.status_code == 404

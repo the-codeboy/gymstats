@@ -367,7 +367,7 @@
     staleNode.hidden = !stale;
   }
 
-  function updateReading(data, animate = false) {
+  function updateReading(data) {
     if (!reading) return;
     const view = readingFor(data);
     reading.className = `reading is-${view.kind}`;
@@ -375,11 +375,6 @@
     setText("current-unit", view.unit);
     setText("reading-context", view.context);
     updateStale(data);
-    if (animate) {
-      reading.classList.remove("is-updating");
-      void reading.offsetWidth;
-      reading.classList.add("is-updating");
-    }
   }
 
   function updateLegend(data) {
@@ -560,7 +555,7 @@
     if (index >= 0) showSelection(index, "keyboard");
   }
 
-  function draw(data) {
+  function draw(data, { animate = false } = {}) {
     if (!svg) return;
     const width = Math.round(svg.clientWidth);
     const height = Math.round(svg.clientHeight);
@@ -659,6 +654,18 @@
       el("line", { x1: "0", y1: "0", x2: "0", y2: "7", class: "forecast-band-line" }),
     );
     defs.appendChild(bandPattern);
+
+    const revealClip = el("clipPath", { id: "chart-reveal-clip" });
+    const revealRect = el("rect", {
+      x: x0,
+      y: y0,
+      width: 0,
+      height: y1 - y0,
+      class: "chart-reveal",
+    });
+    revealRect.style.width = "0px";
+    revealClip.appendChild(revealRect);
+    defs.appendChild(revealClip);
     svg.appendChild(defs);
 
     const bestHighlight = el("rect", {
@@ -748,6 +755,9 @@
       return;
     }
 
+    const seriesGroup = el("g", { "clip-path": "url(#chart-reveal-clip)" });
+    svg.appendChild(seriesGroup);
+
     if (forecastBand.length >= 2) {
       const band = el("path", {
         class: "forecast-band",
@@ -762,7 +772,7 @@
         d += `L${xForTime(point[0])},${yForValue(point[1])}`;
       }
       band.setAttribute("d", `${d}Z`);
-      svg.appendChild(band);
+      seriesGroup.appendChild(band);
     }
 
     if (forecastPoints.length >= 2) {
@@ -773,10 +783,10 @@
           .map((point, index) => `${index ? "L" : "M"}${xForTime(point[0])},${yForValue(point[1])}`)
           .join(""),
       );
-      svg.appendChild(line);
+      seriesGroup.appendChild(line);
     } else if (forecastPoints.length === 1) {
       const point = forecastPoints[0];
-      svg.appendChild(
+      seriesGroup.appendChild(
         el("circle", {
           class: "forecast-dot",
           cx: xForTime(point[0]),
@@ -819,7 +829,7 @@
       );
       actualGroup.appendChild(path);
     }
-    svg.appendChild(actualGroup);
+    seriesGroup.appendChild(actualGroup);
 
     if (data.is_today && number(data.now) != null && data.now >= range.start && data.now <= range.end) {
       const nowX = xForTime(data.now);
@@ -827,14 +837,10 @@
       const before = actualPoints.filter((point) => point[0] <= data.now);
       if (before.length) {
         const last = before[before.length - 1];
-        svg.appendChild(
-          el("circle", {
-            class: "now-dot",
-            cx: xForTime(last[0]),
-            cy: yForValue(last[1]),
-            r: 4,
-          }),
-        );
+        const cx = xForTime(last[0]);
+        const cy = yForValue(last[1]);
+        svg.appendChild(el("circle", { class: "now-pulse", cx, cy, r: 4 }));
+        svg.appendChild(el("circle", { class: "now-dot", cx, cy, r: 4 }));
       }
       const label = el("text", {
         class: "now-label",
@@ -865,6 +871,16 @@
     hoverLayer.appendChild(hoverDot);
     hoverLayer.appendChild(overlay);
     svg.appendChild(hoverLayer);
+
+    const revealWidth = x1 - x0;
+    const finishReveal = () => {
+      revealRect.style.width = `${revealWidth}px`;
+    };
+    if (!animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      finishReveal();
+    } else {
+      requestAnimationFrame(() => requestAnimationFrame(finishReveal));
+    }
 
     const merged = new Map();
     for (const point of actualPoints) {
@@ -938,11 +954,11 @@
     if (!data) return;
     payload = data;
     updateMetadata(data);
-    updateReading(data, animate);
+    updateReading(data);
     updateLegend(data);
     updateBestWindows(data);
     updateFaq(data);
-    draw(data);
+    draw(data, { animate });
   }
 
   const WEEKDAY_LABELS = {
@@ -977,45 +993,60 @@
       return node;
     }
 
-    nav.appendChild(step(data.week.prev, data.week.can_prev, "←"));
-    const list = document.createElement("ol");
-    list.className = "weekdays";
-    for (const day of data.week.days) {
-      const li = document.createElement("li");
-      const node = document.createElement(day.enabled ? "a" : "span");
-      node.className = "day" + (day.selected ? " is-selected" : "") + (day.is_today ? " is-today" : "") + (day.enabled ? "" : " is-disabled");
-      if (day.enabled) node.href = `?date=${day.date}`;
-      if (day.selected) node.setAttribute("aria-current", "date");
-      if (!day.enabled) node.setAttribute("aria-disabled", "true");
-      const name = document.createElement("span");
-      name.className = "day-name";
-      name.textContent = labels[weekdayIndex(day.date)];
-      const number = document.createElement("span");
-      number.className = "day-number";
-      number.textContent = String(day.day);
-      node.appendChild(name);
-      node.appendChild(number);
-      if (day.is_today) {
-        const today = document.createElement("span");
-        today.className = "visually-hidden";
-        today.textContent = lang === "de" ? "heute" : "today";
-        node.appendChild(today);
+    function buildList(days, extraClass) {
+      const list = document.createElement("ol");
+      list.className = `weekdays ${extraClass}`;
+      for (const day of days) {
+        const li = document.createElement("li");
+        const node = document.createElement(day.enabled ? "a" : "span");
+        node.className = "day" + (day.selected ? " is-selected" : "") + (day.is_today ? " is-today" : "") + (day.enabled ? "" : " is-disabled");
+        if (day.enabled) node.href = `?date=${day.date}`;
+        if (day.selected) node.setAttribute("aria-current", "date");
+        if (!day.enabled) node.setAttribute("aria-disabled", "true");
+        const name = document.createElement("span");
+        name.className = "day-name";
+        name.textContent = labels[weekdayIndex(day.date)];
+        const number = document.createElement("span");
+        number.className = "day-number";
+        number.textContent = String(day.day);
+        node.appendChild(name);
+        node.appendChild(number);
+        if (day.is_today) {
+          const today = document.createElement("span");
+          today.className = "visually-hidden";
+          today.textContent = lang === "de" ? "heute" : "today";
+          node.appendChild(today);
+        }
+        li.appendChild(node);
+        list.appendChild(li);
       }
-      li.appendChild(node);
-      list.appendChild(li);
+      return list;
     }
-    nav.appendChild(list);
+
+    nav.appendChild(step(data.week.prev, data.week.can_prev, "←"));
+    nav.appendChild(buildList(data.week.days, "weekdays-desktop"));
+    nav.appendChild(buildList(data.strip || data.week.days, "weekdays-mobile"));
     nav.appendChild(step(data.week.next, data.week.can_next, "→"));
-    const previousScroll = old.querySelector(".weekdays")?.scrollLeft ?? 0;
+    const previousScroll = old.querySelector(".weekdays-mobile")?.scrollLeft ?? 0;
     old.replaceWith(nav);
-    const newList = nav.querySelector(".weekdays");
+    const newList = nav.querySelector(".weekdays-mobile");
     if (newList) newList.scrollLeft = previousScroll;
     centerWeekSelected("smooth");
     syncTodayLink();
   }
 
+  function isMobileWeek() {
+    return window.matchMedia("(max-width: 520px)").matches;
+  }
+
+  function activeWeekList() {
+    const mobile = document.querySelector(".weekdays-mobile");
+    const desktop = document.querySelector(".weekdays-desktop");
+    return isMobileWeek() && mobile ? mobile : desktop;
+  }
+
   function centerWeekSelected(behavior = "auto") {
-    const list = document.querySelector(".weekdays");
+    const list = activeWeekList();
     const selected = list && list.querySelector(".day.is-selected");
     if (!list || !selected || list.scrollWidth <= list.clientWidth + 1) return;
     const listRect = list.getBoundingClientRect();
@@ -1044,8 +1075,8 @@
   function syncTodayLink() {
     const todayLink = document.getElementById("week-today");
     if (!todayLink) return;
-    const todayCell = document.querySelector(".day.is-today");
-    const list = todayCell && todayCell.closest(".weekdays");
+    const list = activeWeekList();
+    const todayCell = list && list.querySelector(".day.is-today");
     if (!todayCell || !list) {
       todayLink.hidden = false;
       return;
@@ -1146,7 +1177,7 @@
   }
 
   function focusSelectedDay() {
-    const selected = document.querySelector(".week .day.is-selected");
+    const selected = activeWeekList()?.querySelector(".day.is-selected");
     if (selected) selected.focus({ preventScroll: true });
   }
 
@@ -1245,7 +1276,7 @@
     }
   }
 
-  update(payload);
+  update(payload, { animate: true });
   bindBestWindows();
   centerWeekSelected();
   syncTodayLink();
@@ -1253,6 +1284,18 @@
     centerWeekSelected();
     syncTodayLink();
   });
+  document.addEventListener(
+    "scroll",
+    (event) => {
+      if (
+        event.target instanceof Element &&
+        event.target.classList.contains("weekdays-mobile")
+      ) {
+        syncTodayLink();
+      }
+    },
+    true,
+  );
 
   if (svg) {
     svg.addEventListener("focus", focusPoint);

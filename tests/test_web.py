@@ -282,6 +282,7 @@ def test_api_today_payload_contract(web) -> None:
         "stats",
         "best_windows",
         "week",
+        "strip",
         "range",
         "updated_at",
         "latest_value",
@@ -318,6 +319,9 @@ def test_api_today_payload_contract(web) -> None:
     assert len(payload["week"]["days"]) == 7
     assert payload["week"]["scale"] in {100, 150, 200, 300}
     assert payload["week"]["start"] <= payload["date"] <= payload["week"]["end"]
+    assert len(payload["strip"]) >= 7
+    assert sum(1 for item in payload["strip"] if item["selected"]) == 1
+    assert payload["strip"][0]["date"] >= payload["range"]["first"]
     assert payload["range"]["forecast_through"] == (now.date() + timedelta(days=6)).isoformat()
 
 

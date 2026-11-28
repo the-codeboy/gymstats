@@ -188,6 +188,7 @@ class DayService:
         if selected_peak is None and stats.get("peak") is not None:
             selected_peak = float(stats["peak"])
         week["scale"] = self._week_scale(week, day, forecast, selected_peak=selected_peak)
+        strip = self._strip(day, now, first_day, last_day, horizon)
 
         latest, latest_value = db.latest_observation(self.settings.db_path)
         window_start = datetime(day.year, day.month, day.day, gym_data.DAY_START).replace(
@@ -233,6 +234,7 @@ class DayService:
             "stats": stats,
             "best_windows": best_windows,
             "week": week,
+            "strip": strip,
             "range": {
                 "first": first_day.isoformat(),
                 "last": last_day.isoformat(),
@@ -387,6 +389,33 @@ class DayService:
         floor = selected_peak if selected_peak is not None else peaks.get(selected)
         return _chart_scale(values, peaks, floor=floor)
 
+    def _strip(
+        self,
+        day: date,
+        now: datetime,
+        first_day: date,
+        last_day: date,
+        horizon: date,
+    ) -> list[dict[str, Any]]:
+        """One continuous date range for the horizontally scrolling mobile strip."""
+        days = []
+        current = first_day
+        while current <= horizon:
+            days.append(
+                {
+                    "date": current.isoformat(),
+                    "weekday": WEEKDAYS_SHORT[current.weekday()],
+                    "weekday_index": current.weekday(),
+                    "day": current.day,
+                    "selected": current == day,
+                    "is_today": current == now.date(),
+                    "enabled": first_day <= current <= horizon,
+                    "has_data": first_day <= current <= last_day,
+                }
+            )
+            current += timedelta(days=1)
+        return days
+
     def _week(
         self,
         day: date,
@@ -403,6 +432,7 @@ class DayService:
                 {
                     "date": current.isoformat(),
                     "weekday": WEEKDAYS_SHORT[current.weekday()],
+                    "weekday_index": current.weekday(),
                     "day": current.day,
                     "selected": current == day,
                     "is_today": current == now.date(),

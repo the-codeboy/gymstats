@@ -81,30 +81,34 @@
         <div class="week-today" id="week-today"{% if payload.week.has_today %} hidden{% endif %}><a class="today-jump" href="{{ '/' if lang == 'de' else '/en/' }}"><span aria-hidden="true">↺</span> {{ copy.today_jump }}</a></div>
       </div>
 
+      {% macro render_days(days, extra_class) %}
+      <ol class="weekdays {{ extra_class }}">
+        {% for day in days %}
+        <li>
+          {% if day.enabled %}
+          <a class="day{% if day.selected %} is-selected{% endif %}{% if day.is_today %} is-today{% endif %}" href="?date={{ day.date }}"{% if day.selected %} aria-current="date"{% endif %}>
+            <span class="day-name">{{ copy.weekdays_short[day.weekday_index] }}</span>
+            <span class="day-number">{{ day.day }}</span>
+            {% if day.is_today %}<span class="visually-hidden">{{ copy.today_label }}</span>{% endif %}
+          </a>
+          {% else %}
+          <span class="day is-disabled" aria-disabled="true">
+            <span class="day-name">{{ copy.weekdays_short[day.weekday_index] }}</span>
+            <span class="day-number">{{ day.day }}</span>
+          </span>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+      {% endmacro %}
       <nav class="week" aria-label="{{ copy.week_nav_label }}">
         {% if payload.week.can_prev %}
         <a class="week-step" href="?date={{ payload.week.prev }}"><span aria-hidden="true">←</span><span class="visually-hidden">{{ copy.prev_week_label }}</span></a>
         {% else %}
         <span class="week-step is-disabled" aria-hidden="true">←</span>
         {% endif %}
-        <ol class="weekdays">
-          {% for day in payload.week.days %}
-          <li>
-            {% if day.enabled %}
-            <a class="day{% if day.selected %} is-selected{% endif %}{% if day.is_today %} is-today{% endif %}" href="?date={{ day.date }}"{% if day.selected %} aria-current="date"{% endif %}>
-              <span class="day-name">{{ copy.weekdays_short[loop.index0] }}</span>
-              <span class="day-number">{{ day.day }}</span>
-              {% if day.is_today %}<span class="visually-hidden">{{ copy.today_label }}</span>{% endif %}
-            </a>
-            {% else %}
-            <span class="day is-disabled" aria-disabled="true">
-              <span class="day-name">{{ copy.weekdays_short[loop.index0] }}</span>
-              <span class="day-number">{{ day.day }}</span>
-            </span>
-            {% endif %}
-          </li>
-          {% endfor %}
-        </ol>
+        {{ render_days(payload.week.days, "weekdays-desktop") }}
+        {{ render_days(payload.strip or payload.week.days, "weekdays-mobile") }}
         {% if payload.week.can_next %}
         <a class="week-step" href="?date={{ payload.week.next }}"><span aria-hidden="true">→</span><span class="visually-hidden">{{ copy.next_week_label }}</span></a>
         {% else %}

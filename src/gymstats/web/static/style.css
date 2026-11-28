@@ -400,6 +400,10 @@ main {
   list-style: none;
 }
 
+.weekdays-mobile {
+  display: none;
+}
+
 .weekdays li {
   min-width: 0;
 }
@@ -544,8 +548,31 @@ main {
   fill: var(--ink);
 }
 
+#chart-svg .chart-reveal {
+  transition: width 520ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
 #chart-svg .forecast-band {
   fill: url(#forecast-range);
+}
+
+#chart-svg .now-pulse {
+  fill: var(--ink);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: now-pulse 1.8s ease-out infinite;
+}
+
+@keyframes now-pulse {
+  0% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(2.8);
+  }
 }
 
 #chart-svg .forecast-band-bg {
@@ -930,6 +957,10 @@ a:focus-visible {
     -webkit-overflow-scrolling: touch;
   }
 
+  .weekdays-desktop {
+    display: none;
+  }
+
   .weekdays::-webkit-scrollbar {
     display: none;
   }
@@ -979,34 +1010,6 @@ a:focus-visible {
   }
 }
 
-@keyframes reading-in {
-  from {
-    opacity: 0.55;
-    transform: translateY(2px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes forecast-band-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-.reading.is-updating .reading-figure {
-  animation: reading-in 220ms ease-out;
-}
-
-#chart-svg .forecast-band {
-  animation: forecast-band-in 260ms ease-out;
-}
-
 @media (max-width: 335px) {
   .reading {
     min-height: 128px;
@@ -1021,5 +1024,9 @@ a:focus-visible {
     transition-duration: 0.001ms !important;
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
+  }
+
+  #chart-svg .now-pulse {
+    display: none;
   }
 }

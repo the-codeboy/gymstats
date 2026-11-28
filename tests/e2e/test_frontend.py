@@ -434,7 +434,7 @@ def test_client_navigation_metadata_and_history(live_server: str, browser: Brows
     page.goto(f"{live_server}/?date={past}", wait_until="networkidle")
     page.locator(".chart-overlay").wait_for(state="attached", timeout=15_000)
 
-    selected = page.locator(".day.is-selected")
+    selected = page.locator(".weekdays-desktop .day.is-selected")
     expect(selected).to_have_count(1)
     # Initial paint must not steal keyboard focus.
     assert not page.evaluate("document.activeElement?.classList.contains('day')")
@@ -450,7 +450,7 @@ def test_client_navigation_metadata_and_history(live_server: str, browser: Brows
     assert page.evaluate("history.length") == start_length
     assert f"date={past}" in page.url
 
-    other = page.locator(".day[href]:not(.is-selected)").first
+    other = page.locator(".weekdays-desktop .day[href]:not(.is-selected)").first
     other_date = other.get_attribute("href").split("date=")[1]
     before = page.url
     other.click()
@@ -495,7 +495,7 @@ def test_client_navigation_metadata_and_history(live_server: str, browser: Brows
     page.wait_for_function(
         "date => new URL(location.href).searchParams.get('date') === date", arg=other_date
     )
-    expect(page.locator(".day.is-selected")).to_have_attribute("href", f"?date={other_date}")
+    expect(page.locator(".weekdays-desktop .day.is-selected")).to_have_attribute("href", f"?date={other_date}")
     context.close()
 
 
@@ -508,7 +508,7 @@ def test_cached_today_does_not_push_twice(live_server: str, browser: Browser) ->
     page.locator(".chart-overlay").wait_for(state="attached", timeout=15_000)
     start_length = page.evaluate("history.length")
 
-    other = page.locator(".day[href]:not(.is-today)").first
+    other = page.locator(".weekdays-desktop .day[href]:not(.is-today)").first
     other_date = other.get_attribute("href").split("date=")[1]
     other.click()
     page.wait_for_function(
@@ -518,7 +518,7 @@ def test_cached_today_does_not_push_twice(live_server: str, browser: Browser) ->
 
     # Today is still in the 20 s cache; the cached paint and the refresh that
     # follows it must share a single history entry.
-    page.locator(".day.is-today").click()
+    page.locator(".weekdays-desktop .day.is-today").click()
     page.wait_for_function("url => location.href === url", arg=f"{live_server}/")
     page.wait_for_timeout(300)
     page.wait_for_function("document.activeElement?.classList.contains('is-selected')")
