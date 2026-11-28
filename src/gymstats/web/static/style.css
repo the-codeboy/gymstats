@@ -92,6 +92,18 @@ button,
     transform 140ms ease-out;
 }
 
+/* Rapid taps on controls must register as separate clicks, not a double-tap
+   zoom gesture. */
+.day,
+.week-step,
+.lang-switch,
+.today-jump,
+.theme-switch {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
 .day:active,
 .week-step:active,
 .today-jump:active,
