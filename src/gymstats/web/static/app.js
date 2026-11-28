@@ -953,14 +953,36 @@
     nav.appendChild(list);
     nav.appendChild(step(data.week.next, data.week.can_next, "→"));
     old.replaceWith(nav);
+    centerWeekSelected();
     syncTodayLink();
+  }
+
+  function centerWeekSelected() {
+    const list = document.querySelector(".weekdays");
+    const selected = list && list.querySelector(".day.is-selected");
+    if (!list || !selected || list.scrollWidth <= list.clientWidth + 1) return;
+    const listRect = list.getBoundingClientRect();
+    const cellRect = selected.getBoundingClientRect();
+    const target =
+      list.scrollLeft +
+      (cellRect.left - listRect.left) -
+      (list.clientWidth - cellRect.width) / 2;
+    list.scrollTo({ left: Math.max(0, target), behavior: "auto" });
   }
 
   function syncTodayLink() {
     const todayLink = document.getElementById("week-today");
     if (!todayLink) return;
     const todayCell = document.querySelector(".day.is-today");
-    todayLink.hidden = Boolean(todayCell && todayCell.getClientRects().length);
+    const list = todayCell && todayCell.closest(".weekdays");
+    if (!todayCell || !list) {
+      todayLink.hidden = false;
+      return;
+    }
+    const listRect = list.getBoundingClientRect();
+    const cellRect = todayCell.getBoundingClientRect();
+    todayLink.hidden =
+      cellRect.left >= listRect.left - 1 && cellRect.right <= listRect.right + 1;
   }
 
   function bestTimesText(data) {
@@ -1154,8 +1176,12 @@
 
   update(payload);
   bindBestWindows();
+  centerWeekSelected();
   syncTodayLink();
-  window.addEventListener("resize", syncTodayLink);
+  window.addEventListener("resize", () => {
+    centerWeekSelected();
+    syncTodayLink();
+  });
 
   if (svg) {
     svg.addEventListener("focus", focusPoint);
