@@ -19,6 +19,7 @@ services:
       args:
         INSTALL_GPU: "${INSTALL_GPU:-0}"
     image: gymstats:latest
+    pull_policy: build
     restart: unless-stopped
     user: "${GYMSTATS_UID:-1000}:${GYMSTATS_GID:-1000}"
     <<: *hardening
@@ -51,6 +52,7 @@ services:
       args:
         INSTALL_GPU: "${INSTALL_GPU:-0}"
     image: gymstats:latest
+    pull_policy: build
     restart: unless-stopped
     user: "${GYMSTATS_UID:-1000}:${GYMSTATS_GID:-1000}"
     <<: *hardening
@@ -77,6 +79,7 @@ services:
       args:
         INSTALL_GPU: "${INSTALL_GPU:-0}"
     image: gymstats:latest
+    pull_policy: build
     user: "${GYMSTATS_UID:-1000}:${GYMSTATS_GID:-1000}"
     <<: *hardening
     mem_limit: 8g
