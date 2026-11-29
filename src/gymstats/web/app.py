@@ -11,6 +11,7 @@ import threading
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from flask import (
     Flask,
@@ -37,6 +38,20 @@ log = logging.getLogger(__name__)
 # Bump the version by changing the files, not by editing a date by hand.
 _ASSET_FILES = ("style.css", "app.js", "theme-init.js")
 _STALE_AFTER_SECONDS = 600
+# Values that can terminate the surrounding <script> or break a JS string.
+_JSON_ESCAPE = str.maketrans(
+    {"<": "\\u003c", ">": "\\u003e", "&": "\\u0026", "\u2028": "\\u2028", "\u2029": "\\u2029"}
+)
+_PERMISSIONS_POLICY = (
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), "
+    "hid=(), interest-cohort=(), browsing-topics=()"
+)
+_CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+    "font-src 'self'; connect-src 'self'; base-uri 'none'; object-src 'none'; "
+    "frame-src 'none'; worker-src 'none'; media-src 'none'; form-action 'self'; "
+    "frame-ancestors 'none'"
+)
 
 
 def _content_asset_version() -> str:
@@ -142,7 +157,10 @@ def _json_safe(value: Any) -> Any:
 
 
 def _dumps(value: Any) -> str:
-    return json.dumps(_json_safe(value), ensure_ascii=False, separators=(",", ":"), default=str)
+    text = json.dumps(
+        _json_safe(value), ensure_ascii=False, separators=(",", ":"), default=str
+    )
+    return text.translate(_JSON_ESCAPE)
 
 
 def _etag(*parts: Any) -> str:
@@ -226,8 +244,13 @@ def create_app(
     settings.ensure_dirs()
     db.init_db(settings.db_path)
     app = Flask(__name__, template_folder="templates", static_folder="static")
+    site_host = urlsplit(settings.site_url).hostname
     app.config.update(
         SEND_FILE_MAX_AGE_DEFAULT=31536000,
+        # Forged Host headers must fail before Werkzeug builds a redirect URL.
+        TRUSTED_HOSTS=[
+            host for host in (site_host, "localhost", "127.0.0.1", "[::1]") if host
+        ],
         COMPRESS_ALGORITHM=["br", "gzip"],
         COMPRESS_MIN_SIZE=500,
         COMPRESS_MIMETYPES=[
@@ -325,10 +348,9 @@ def create_app(
             and str(getattr(error, "description", "")) == "no data for this date"
         )
         title, detail = text["no_data"] if no_data else text.get(code, text[500])
-        other_path = f"/en{request.path}" if lang == "de" else request.path[3:] or "/"
-        other_url = other_path
-        if request.query_string:
-            other_url = f"{other_path}?{request.query_string.decode()}"
+        # Reflecting the request path here would let /en//evil.com become a
+        # protocol-relative redirect. The language switch goes to its root.
+        other_url = "/en/" if lang == "de" else "/"
         response = make_response(
             render_template(
                 "error.html",
@@ -397,29 +419,19 @@ def create_app(
     def api_health():
         now = datetime.now(settings.tz)
         try:
-            watermark = db.watermark(settings.db_path, include_count=True)
+            watermark = db.watermark(settings.db_path)
         except Exception:
             log.exception("health check: database unavailable")
-            return {"status": "error", "database": "unavailable"}, 500
-        last_scraped, scrape_error, scrape_stale = scrape_status(settings, now)
+            return {"status": "error"}, 500
+        last_scraped, _, scrape_stale = scrape_status(settings, now)
         data = _data_freshness(watermark, now)
         stale = data["stale"] or (scrape_stale and data["open"])
         return {
             # A stale feed is still a working server: report it, keep HTTP 200.
             "status": "degraded" if stale else "ok",
             "time": now.isoformat(timespec="seconds"),
-            "database": watermark,
-            "data": data,
-            "model_version": service.model_version,
-            "forecast_cache": cache.health(),
-            "scheduler": "running" if scheduler.running else "off",
-            "last_scraped": last_scraped.isoformat(timespec="seconds") if last_scraped else None,
-            "last_scrape_error": scrape_error,
             "stale": stale,
-            "weather": {
-                "observed_synced": db.get_meta(settings.db_path, "weather_observed_synced"),
-                "forecast_synced": db.get_meta(settings.db_path, "weather_forecast_synced"),
-            },
+            "last_scraped": last_scraped.isoformat(timespec="seconds") if last_scraped else None,
         }
 
     @app.get("/sitemap.xml")
@@ -515,24 +527,26 @@ def create_app(
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-        response.headers.setdefault(
-            "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
-        )
-        response.headers.setdefault(
-            "Content-Security-Policy",
-            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-            "font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
-        )
+        response.headers.setdefault("Permissions-Policy", _PERMISSIONS_POLICY)
+        csp = _CONTENT_SECURITY_POLICY
+        if settings.site_url.startswith("https://"):
+            csp = f"{csp}; upgrade-insecure-requests"
+        response.headers.setdefault("Content-Security-Policy", csp)
         response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
         response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
         if settings.site_url.startswith("https://"):
             response.headers.setdefault(
                 "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
             )
-        if request.path.startswith("/static/"):
+        status = response.status_code
+        if request.path.startswith("/static/") and status in (200, 206, 304):
             # Asset URLs carry ?v=ASSET_VERSION; they can be cached forever.
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
-        elif request.path == "/api/health" or response.status_code >= 400:
+        elif (
+            request.path == "/api/health"
+            or status >= 400
+            or status in (301, 302, 303, 307, 308)
+        ):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -577,7 +591,6 @@ def main(argv: list[str] | None = None) -> int:
             host=settings.host,
             port=settings.port,
             threads=settings.threads,
-            clear_untrusted_proxy_headers=False,
         )
     finally:
         # Give an in-flight background refresh a moment to write its atomic

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import gzip
+import json
 import os
+import re
 import time as time_module
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -13,7 +15,7 @@ from gymstats import calendar as rwth_calendar
 from gymstats import data as gym_data
 from gymstats import db
 from gymstats.config import Settings
-from gymstats.web.app import create_app
+from gymstats.web.app import _dumps, create_app
 from gymstats.web.day import DayService, _chart_scale
 
 
@@ -214,7 +216,7 @@ def test_current_freshness_uses_the_last_successful_scrape(tmp_path: Path) -> No
         assert payload["current"]["checked_at"] == stale_at.strftime("%H:%M")
         assert payload["current"]["stale"] is True
         assert payload["last_scraped"] == stale_at.isoformat(timespec="seconds")
-        assert payload["scrape_error"] is None
+        assert payload["scrape_error"] is False
         assert payload["is_closed"] is False
 
         fresh_at = (now - timedelta(minutes=5)).replace(tzinfo=None, microsecond=0)
@@ -226,7 +228,7 @@ def test_current_freshness_uses_the_last_successful_scrape(tmp_path: Path) -> No
         db.set_meta(settings.db_path, "last_scrape_error", "RuntimeError: boom")
         payload = client.get("/api/day").get_json()
         assert payload["current"]["stale"] is True
-        assert payload["scrape_error"] == "RuntimeError: boom"
+        assert payload["scrape_error"] is True
     finally:
         app.extensions["gymstats"]["cache"].wait_idle(10.0)
 
@@ -251,7 +253,7 @@ def test_health_degrades_when_scraping_is_stale_during_opening_hours(
         assert payload["status"] == "degraded"
         assert payload["stale"] is True
         assert payload["last_scraped"] == stale_at.isoformat(timespec="seconds")
-        assert payload["last_scrape_error"] is None
+        assert set(payload) == {"status", "time", "stale", "last_scraped"}
 
         fresh_at = datetime.now(settings.tz).replace(tzinfo=None, microsecond=0)
         db.set_meta(settings.db_path, "last_scraped", fresh_at.isoformat(timespec="seconds"))
@@ -295,6 +297,7 @@ def test_api_today_payload_contract(web) -> None:
     assert payload["is_today"] is True
     assert payload["is_future"] is False
     assert payload["is_closed"] is False
+    assert payload["scrape_error"] is False
     assert payload["current"] is not None
     assert payload["current"]["people"] == 77.0
     assert "checked_at" in payload["current"]
@@ -483,6 +486,14 @@ def test_static_assets_are_immutable(web) -> None:
     assert "max-age=31536000" in response.headers["Cache-Control"]
 
 
+def test_missing_static_asset_is_not_cached(web) -> None:
+    _, _, client, _ = web
+    response = client.get("/static/nope.js")
+    assert response.status_code == 404
+    assert response.headers["Cache-Control"] == "no-store"
+    assert "immutable" not in response.headers["Cache-Control"]
+
+
 def test_health_endpoint(web) -> None:
     settings, _, client, _ = web
     now = datetime.now(settings.tz).replace(tzinfo=None, microsecond=0)
@@ -491,15 +502,20 @@ def test_health_endpoint(web) -> None:
     response = client.get("/api/health")
     assert response.status_code == 200
     payload = response.get_json()
+    assert set(payload) == {"status", "time", "stale", "last_scraped"}
     assert payload["status"] == "ok"
-    assert payload["scheduler"] == "off"
-    assert payload["model_version"] == "baseline"
-    assert payload["database"]["max_rowid"] > 0
-    assert "forecast_cache" in payload
     assert payload["stale"] is False
     assert payload["last_scraped"] == now.isoformat(timespec="seconds")
-    assert payload["last_scrape_error"] is None
     assert response.headers["Cache-Control"] == "no-store"
+
+    db.set_meta(settings.db_path, "last_scrape_error", "RuntimeError: /srv/secret.db")
+    degraded = client.get("/api/health")
+    assert degraded.status_code == 200
+    assert degraded.get_json()["status"] == "degraded"
+    body = degraded.get_data(as_text=True)
+    assert "secret" not in body
+    assert "last_scrape_error" not in body
+    db.set_meta(settings.db_path, "last_scrape_error", "")
 
 
 def test_errors(web) -> None:
@@ -532,3 +548,137 @@ def test_sitemap_robots_manifest(web) -> None:
     manifest = client.get("/manifest.webmanifest")
     assert manifest.status_code == 200
     assert manifest.get_json()["name"].startswith("Gymstats")
+
+
+def _directives(header: str) -> dict[str, str]:
+    directives = {}
+    for part in header.split(";"):
+        name, _, value = part.strip().partition(" ")
+        directives[name] = value
+    return directives
+
+
+def test_security_policy_directives(web) -> None:
+    _, _, client, _ = web
+    response = client.get("/")
+    directives = _directives(response.headers["Content-Security-Policy"])
+    assert directives["default-src"] == "'self'"
+    assert directives["base-uri"] == "'none'"
+    assert directives["object-src"] == "'none'"
+    assert directives["frame-src"] == "'none'"
+    assert directives["worker-src"] == "'none'"
+    assert directives["media-src"] == "'none'"
+    assert directives["frame-ancestors"] == "'none'"
+    assert "upgrade-insecure-requests" in directives
+
+    permissions = dict(
+        part.strip().split("=", 1)
+        for part in response.headers["Permissions-Policy"].split(",")
+    )
+    assert permissions == {
+        "camera": "()",
+        "microphone": "()",
+        "geolocation": "()",
+        "payment": "()",
+        "usb": "()",
+        "serial": "()",
+        "hid": "()",
+        "interest-cohort": "()",
+        "browsing-topics": "()",
+    }
+
+
+def test_upgrade_insecure_requests_requires_https(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path, site_url="http://localhost:8081")
+    app = create_app(settings, start_scheduler=False)
+    response = app.test_client().get("/static/style.css")
+    directives = _directives(response.headers["Content-Security-Policy"])
+    assert "upgrade-insecure-requests" not in directives
+    assert "Strict-Transport-Security" not in response.headers
+
+
+def test_forged_host_is_rejected_before_redirecting(web) -> None:
+    _, app, client, _ = web
+    assert set(app.config["TRUSTED_HOSTS"]) == {
+        "gymstats.the-codeboy.com",
+        "localhost",
+        "127.0.0.1",
+        "[::1]",
+    }
+    response = client.get("/en", headers={"Host": "evil.example"})
+    assert response.status_code == 400
+    assert "evil.example" not in response.headers.get("Location", "")
+    assert "evil.example" not in response.get_data(as_text=True)
+
+
+def test_redirects_are_not_cached(web) -> None:
+    _, _, client, _ = web
+    response = client.get("/en")
+    assert response.status_code == 308
+    assert response.headers["Location"].endswith("/en/")
+    assert response.headers["Cache-Control"] == "no-store"
+
+    permanent = client.get("/de/")
+    assert permanent.status_code == 301
+    assert permanent.headers["Cache-Control"] == "no-store"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/en//evil.com",
+        "/en/%2f%2fevil.com",
+        "/en/%2F%2Fevil.com",
+        "/en/\\evil.com",
+        "/en/%5cevil.com",
+    ],
+)
+def test_error_page_language_link_stays_local(web, path: str) -> None:
+    _, _, client, _ = web
+    response = client.get(path, follow_redirects=True)
+    assert response.status_code == 404
+    html = response.get_data(as_text=True)
+    assert "evil.com" not in html
+    hrefs = re.findall(r'href="([^"]*)"', html)
+    assert hrefs
+    assert all(not href.startswith("//") for href in hrefs)
+
+
+def test_initial_data_cannot_break_out_of_its_script_tag(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    seed_database(settings, days=2)
+    db.set_meta(
+        settings.db_path,
+        "last_scrape_error",
+        "</script><script>alert(1)</script>",
+    )
+    app = create_app(settings, start_scheduler=False)
+    client = app.test_client()
+    try:
+        response = client.get("/")
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert "</script><script>alert(1)</script>" not in html
+        match = re.search(
+            r'<script id="initial-data" type="application/json">(.*?)</script>',
+            html,
+            re.DOTALL,
+        )
+        assert match is not None
+        data = json.loads(match.group(1))
+        assert data["scrape_error"] is True
+        assert client.get("/api/day").get_json()["scrape_error"] is True
+    finally:
+        app.extensions["gymstats"]["cache"].wait_idle(10.0)
+
+
+def test_dumps_escapes_script_and_line_separators() -> None:
+    value = "</script><script>alert(1)</script>&\u2028\u2029"
+    raw = _dumps({"value": value})
+    assert "<" not in raw
+    assert ">" not in raw
+    assert "&" not in raw
+    assert "\u2028" not in raw
+    assert "\u2029" not in raw
+    assert "\\u003c/script\\u003e" in raw
+    assert json.loads(raw) == {"value": value}

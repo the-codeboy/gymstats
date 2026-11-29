@@ -243,7 +243,7 @@ class DayService:
             "updated_at": latest.isoformat(timespec="minutes") if latest else None,
             "latest_value": latest_value,
             "last_scraped": last_scraped.isoformat(timespec="seconds") if last_scraped else None,
-            "scrape_error": scrape_error,
+            "scrape_error": bool(scrape_error),
             "source": "https://buchung.hsz.rwth-aachen.de/angebote/aktueller_zeitraum/_Auslastung.html",
         }
         return payload

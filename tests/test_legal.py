@@ -176,10 +176,10 @@ def test_health_reports_fresh_data(pages) -> None:
     response = client.get("/api/health")
     assert response.status_code == 200
     payload = response.get_json()
+    assert set(payload) == {"status", "time", "stale", "last_scraped"}
     assert payload["status"] == "ok"
-    assert payload["data"]["latest_observation"]
-    assert payload["data"]["age_seconds"] is not None
-    assert payload["data"]["stale"] is False
+    assert payload["stale"] is False
+    assert payload["last_scraped"]
 
 
 def test_freshness_degrades_only_while_open() -> None:
