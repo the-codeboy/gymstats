@@ -16,7 +16,7 @@ chmod 0750 data
 docker compose up -d --build
 ```
 
-The site is then available on <http://localhost:8081>. The port is published on
+The site is then available on <http://localhost:8082>. The port is published on
 loopback only, so put a reverse proxy on the same host in front of it. If the
 proxy runs on another machine, set `GYMSTATS_BIND_ADDR=0.0.0.0` explicitly.
 

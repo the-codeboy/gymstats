@@ -29,7 +29,7 @@ services:
     ports:
       # Loopback by default; put a reverse proxy on the host in front of it.
       # Set GYMSTATS_BIND_ADDR=0.0.0.0 only if the proxy runs on another machine.
-      - "${GYMSTATS_BIND_ADDR:-127.0.0.1}:8081:8081"
+      - "${GYMSTATS_BIND_ADDR:-127.0.0.1}:8082:8081"
     environment:
       # Override for a different public origin, e.g. https://gymstats.example.com
       GYMSTATS_SITE_URL: "${GYMSTATS_SITE_URL:-https://gymstats.the-codeboy.com}"
