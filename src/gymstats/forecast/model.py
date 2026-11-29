@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
+import stat
+import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -291,6 +294,25 @@ def evaluate_point(frame: pd.DataFrame, prediction: np.ndarray) -> dict[str, flo
     }
 
 
+def _ensure_private_dir(path: Path) -> None:
+    """Create ``path`` if needed with mode 0700 (leave existing modes alone)."""
+    path.mkdir(parents=True, exist_ok=True, mode=0o700)
+
+
+def _restrict_dir(path: Path) -> None:
+    """Create ``path`` and force mode 0700 for the service runtime UID."""
+    _ensure_private_dir(path)
+    os.chmod(path, 0o700)
+
+
+def _atomic_temp(path: Path) -> tuple[int, str]:
+    """Unpredictable temp file next to ``path``, keeping the target's mode."""
+    fd, name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    if path.exists():
+        os.fchmod(fd, stat.S_IMODE(path.stat().st_mode))
+    return fd, name
+
+
 @dataclass
 class ModelBundle:
     models: dict[str, Any]
@@ -421,10 +443,18 @@ class ModelBundle:
 
     def save(self, path: str | Path, metadata_path: str | Path | None = None) -> None:
         path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temp = path.with_suffix(path.suffix + f".tmp{os.getpid()}")
-        joblib.dump(self, temp)
-        os.replace(temp, path)
+        _ensure_private_dir(path.parent)
+        fd, temp_name = _atomic_temp(path)
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                joblib.dump(self, handle)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp_name, path)
+        except Exception:
+            with contextlib.suppress(OSError):
+                os.unlink(temp_name)
+            raise
         if metadata_path is not None:
             metadata = {
                 "version": self.version,
@@ -445,14 +475,26 @@ class ModelBundle:
 
     @classmethod
     def load(cls, path: str | Path) -> ModelBundle:
+        # joblib uses pickle and executes code on load.  Artifacts are a local
+        # trust boundary: the model directory is 0700 and owned by the service
+        # UID, so only that UID (or root) can supply a file.
         return joblib.load(path)
 
 
 def _atomic_write_json(path: Path, payload: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(path.suffix + f".tmp{os.getpid()}")
-    temp.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
-    os.replace(temp, path)
+    path = Path(path)
+    _ensure_private_dir(path.parent)
+    fd, temp_name = _atomic_temp(path)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2, default=str)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp_name, path)
+    except Exception:
+        with contextlib.suppress(OSError):
+            os.unlink(temp_name)
+        raise
 
 
 def make_bundle(

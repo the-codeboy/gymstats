@@ -19,6 +19,7 @@ origin, which is a nowcast proxy but never a future observation.
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 from datetime import date, datetime, timedelta
@@ -59,6 +60,12 @@ DAILY_VARS = [
 ]
 
 LEAD_DAYS = tuple(range(1, 8))
+
+#: Bound one API response before parsing it.  The archive is fetched in
+#: 180-day chunks, so a year of hourly data is the largest legitimate payload.
+MAX_WEATHER_BYTES = 8 * 1024 * 1024
+MAX_HOURLY_ROWS = 24 * 366
+MAX_DAILY_ROWS = 366
 
 #: Columns produced by :func:`weather_frame` and consumed by the model.
 WEATHER_FEATURE_COLUMNS = [
@@ -113,19 +120,66 @@ class WeatherError(RuntimeError):
 def _get_json(url: str, params: dict[str, Any], attempts: int = 3) -> dict[str, Any]:
     last_error: Exception | None = None
     for attempt in range(attempts):
+        response = None
         try:
             response = requests.get(
                 url,
                 params=params,
                 timeout=45,
                 headers={"User-Agent": "gymstats/0.2 (+https://gymstats.the-codeboy.com)"},
+                stream=True,
             )
-            response.raise_for_status()
-            return response.json()
+            try:
+                response.raise_for_status()
+                declared = response.headers.get("Content-Length")
+                if declared:
+                    try:
+                        declared_size = int(declared)
+                    except ValueError:
+                        declared_size = None
+                    if declared_size is not None and declared_size > MAX_WEATHER_BYTES:
+                        raise WeatherError("weather response is too large")
+                chunks: list[bytes] = []
+                total = 0
+                for chunk in response.iter_content(chunk_size=64 * 1024):
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > MAX_WEATHER_BYTES:
+                        raise WeatherError("weather response is too large")
+                    chunks.append(chunk)
+            finally:
+                response.close()
+            payload = json.loads(b"".join(chunks))
+            if not isinstance(payload, dict):
+                raise WeatherError("weather payload is not an object")
+            return payload
         except Exception as exc:  # pragma: no cover - network path
             last_error = exc
             time.sleep(1.5 * (attempt + 1))
-    raise WeatherError(f"weather request failed: {last_error}")
+    raise WeatherError(f"weather request failed: {last_error}") from last_error
+
+
+def _checked_section(payload: dict[str, Any], key: str, max_rows: int) -> dict[str, Any]:
+    """Validate the shape and size of an hourly/daily API section."""
+    if not isinstance(payload, dict):
+        raise WeatherError("weather payload is not an object")
+    section = payload.get(key)
+    if section is None:
+        return {}
+    if not isinstance(section, dict):
+        raise WeatherError(f"weather {key} payload is not an object")
+    times = section.get("time") or []
+    if not isinstance(times, list) or len(times) > max_rows:
+        raise WeatherError(f"invalid weather {key} time series")
+    if not all(isinstance(value, str) for value in times):
+        raise WeatherError(f"invalid weather {key} timestamps")
+    for name, values in section.items():
+        if name == "time" or values is None:
+            continue
+        if not isinstance(values, list) or len(values) > max_rows:
+            raise WeatherError(f"invalid weather {key}.{name} series")
+    return section
 
 
 def _parse_local(value: str) -> datetime:
@@ -134,7 +188,7 @@ def _parse_local(value: str) -> datetime:
 
 
 def _zip_hourly(payload: dict[str, Any]) -> list[dict[str, Any]]:
-    hourly = payload.get("hourly") or {}
+    hourly = _checked_section(payload, "hourly", MAX_HOURLY_ROWS)
     times = hourly.get("time") or []
     rows: list[dict[str, Any]] = []
     fetched_at = datetime.now().strftime(db.DB_TIMESTAMP_FORMAT)
@@ -153,7 +207,7 @@ def _zip_hourly(payload: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _zip_daily(payload: dict[str, Any]) -> list[dict[str, Any]]:
-    daily = payload.get("daily") or {}
+    daily = _checked_section(payload, "daily", MAX_DAILY_ROWS)
     days = daily.get("time") or []
     rows: list[dict[str, Any]] = []
     fetched_at = datetime.now().strftime(db.DB_TIMESTAMP_FORMAT)
@@ -267,7 +321,7 @@ def _zip_lead_payload(payload: dict[str, Any]) -> tuple[list[dict[str, Any]], li
     fetched_at = datetime.now().strftime(db.DB_TIMESTAMP_FORMAT)
     hourly_rows: list[dict[str, Any]] = []
     by_day: dict[tuple[str, int], dict[str, list[float | None]]] = {}
-    hourly = payload.get("hourly") or {}
+    hourly = _checked_section(payload, "hourly", MAX_HOURLY_ROWS)
     times = hourly.get("time") or []
     for lead in LEAD_DAYS:
         prefix = f"_previous_day{lead}"
