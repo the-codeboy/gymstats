@@ -545,8 +545,12 @@ def test_missing_static_asset_is_not_cached(web) -> None:
     assert "immutable" not in response.headers["Cache-Control"]
 
 
-def test_health_endpoint(web) -> None:
+def test_health_endpoint(web, monkeypatch: pytest.MonkeyPatch) -> None:
     settings, _, client, _ = web
+    # Keep this test independent of the wall clock: a scrape error must
+    # degrade health even while the gym is closed for the night.
+    monkeypatch.setattr(rwth_calendar, "GYM_CLOSURES", frozenset())
+    monkeypatch.setattr(rwth_calendar, "opening_hours_for", lambda _day: (0.0, 0.0))
     now = datetime.now(settings.tz).replace(tzinfo=None, microsecond=0)
     db.set_meta(settings.db_path, "last_scraped", now.isoformat(timespec="seconds"))
     db.set_meta(settings.db_path, "last_scrape_error", "")

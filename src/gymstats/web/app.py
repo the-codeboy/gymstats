@@ -481,9 +481,9 @@ def create_app(
         except Exception:
             log.exception("health check: database unavailable")
             return {"status": "error"}, 500
-        last_scraped, _, scrape_stale = scrape_status(settings, now)
+        last_scraped, scrape_error, scrape_stale = scrape_status(settings, now)
         data = _data_freshness(watermark, now)
-        stale = data["stale"] or (scrape_stale and data["open"])
+        stale = data["stale"] or scrape_error is not None or (scrape_stale and data["open"])
         return {
             # A stale feed is still a working server: report it, keep HTTP 200.
             "status": "degraded" if stale else "ok",
