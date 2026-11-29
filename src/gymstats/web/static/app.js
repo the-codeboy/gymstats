@@ -198,8 +198,8 @@
     const date = fmtShortDate.format(dayDate(data.date));
     if (data.is_today) {
       return lang === "de"
-        ? "RWTH GYM: Aktuelle Besucherzahl und Prognose | Gymstats"
-        : "RWTH GYM occupancy: live count and forecast | Gymstats";
+        ? "RWTH GYM Live-Tracker: Auslastung & Prognose"
+        : "RWTH GYM live tracker: occupancy & forecast";
     }
     if (data.is_future) {
       return lang === "de"

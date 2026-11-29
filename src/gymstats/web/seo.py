@@ -359,29 +359,29 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
             h1 = "How busy will the RWTH GYM be?"
     elif is_today:
         if lang == "de":
-            title = "RWTH GYM: Aktuelle Besucherzahl und Prognose | Gymstats"
+            title = "RWTH GYM Live-Tracker: Auslastung & Prognose"
             if current_count is not None:
                 description = (
                     f"Aktuell {round(current_count)} Personen im RWTH GYM in Aachen. "
-                    "Live-Auslastung, Tagesverlauf und Prognose für die nächsten Stunden."
+                    "Live-Tracker: Auslastung, Tagesverlauf und Prognose."
                 )
             else:
                 description = (
-                    "Live-Auslastung des RWTH GYM in Aachen: Besucherzahlen, Tagesverlauf "
-                    "und Prognose für die nächsten Stunden."
+                    "Live-Tracker für das RWTH GYM in Aachen: aktuelle Auslastung, "
+                    "Tagesverlauf und Prognose im 5-Minuten-Takt."
                 )
             h1 = "Wie voll ist das RWTH GYM gerade?"
         else:
-            title = "RWTH GYM occupancy: live count and forecast | Gymstats"
+            title = "RWTH GYM live tracker: occupancy & forecast"
             if current_count is not None:
                 description = (
                     f"{round(current_count)} people at the RWTH GYM in Aachen right now. "
-                    "Live occupancy, today's curve and a forecast for the next hours."
+                    "Live occupancy tracker with today's curve and a forecast."
                 )
             else:
                 description = (
-                    "Live occupancy for the RWTH GYM in Aachen: current headcount, "
-                    "day curve and a forecast for the next hours."
+                    "Live occupancy tracker for the RWTH GYM in Aachen: current headcount, "
+                    "today's curve and a forecast."
                 )
             h1 = "How busy is the RWTH GYM right now?"
     else:
@@ -569,7 +569,7 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
             "a": method,
         },
         {
-            "q": "Wann hat das RWTH GYM geöffnet?"
+            "q": "Wie sind die Öffnungszeiten des RWTH GYM?"
             if lang == "de"
             else "What are the RWTH GYM opening hours?",
             "a": opening_text,
@@ -660,7 +660,7 @@ def json_ld(
             "@id": website_id,
             "url": canonical,
             "name": SITE_NAME,
-            "alternateName": "RWTH GYM Auslastung" if lang == "de" else "RWTH GYM occupancy",
+            "alternateName": "RWTH GYM Tracker" if lang == "de" else "RWTH GYM tracker",
             "inLanguage": language,
             "description": copy["description"],
         },

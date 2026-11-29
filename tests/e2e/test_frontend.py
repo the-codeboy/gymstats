@@ -79,9 +79,9 @@ def _expected_title(payload: dict, lang: str) -> str:
     short = _short_date(day, lang)
     if payload["is_today"]:
         return (
-            "RWTH GYM: Aktuelle Besucherzahl und Prognose | Gymstats"
+            "RWTH GYM Live-Tracker: Auslastung & Prognose"
             if lang == "de"
-            else "RWTH GYM occupancy: live count and forecast | Gymstats"
+            else "RWTH GYM live tracker: occupancy & forecast"
         )
     if payload["is_future"]:
         return (
