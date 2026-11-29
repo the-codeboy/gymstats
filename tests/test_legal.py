@@ -37,8 +37,8 @@ def pages(tmp_path_factory):
     app = create_app(settings, start_scheduler=False)
     app.config["PROPAGATE_EXCEPTIONS"] = False
 
+    @app.get("/de/boom")
     @app.get("/boom")
-    @app.get("/en/boom")
     def boom():
         raise RuntimeError("boom")
 
@@ -49,7 +49,7 @@ def pages(tmp_path_factory):
 
 def test_legal_pages_are_localized(pages) -> None:
     settings, _, client = pages
-    de = client.get("/impressum/")
+    de = client.get("/de/impressum/")
     assert de.status_code == 200
     html = de.get_data(as_text=True)
     assert '<html lang="de">' in html
@@ -57,27 +57,27 @@ def test_legal_pages_are_localized(pages) -> None:
     assert "the-codeboy" in html
     assert "gymstats@the-codeboy.com" in html
     assert f'style.css?v={ASSET_VERSION}' in html
-    assert f'<link rel="canonical" href="{settings.site_url}/impressum/">' in html
-    assert 'href="/datenschutz/"' in html
+    assert f'<link rel="canonical" href="{settings.site_url}/de/impressum/">' in html
+    assert 'href="/de/datenschutz/"' in html
 
-    privacy = client.get("/datenschutz/").get_data(as_text=True)
+    privacy = client.get("/de/datenschutz/").get_data(as_text=True)
     assert "localStorage" in privacy
     assert "gymstats-theme" in privacy
     assert "Open-Meteo" in privacy
     assert "ERA5" in privacy
     assert "keine Cookies" in privacy
 
-    en = client.get("/en/imprint/")
+    en = client.get("/imprint/")
     assert en.status_code == 200
     html = en.get_data(as_text=True)
     assert '<html lang="en">' in html
     assert "Imprint" in html
     assert "Switch to German" in html
     assert "Auf Englisch wechseln" not in html
-    assert f'<link rel="canonical" href="{settings.site_url}/en/imprint/">' in html
-    assert 'href="/en/privacy/"' in html
+    assert f'<link rel="canonical" href="{settings.site_url}/imprint/">' in html
+    assert 'href="/privacy/"' in html
 
-    privacy_en = client.get("/en/privacy/").get_data(as_text=True)
+    privacy_en = client.get("/privacy/").get_data(as_text=True)
     assert "localStorage" in privacy_en
     assert "Open-Meteo" in privacy_en
     assert "no cookies" in privacy_en
@@ -85,25 +85,25 @@ def test_legal_pages_are_localized(pages) -> None:
 
 def test_home_footer_links_legal_pages_and_weather(pages) -> None:
     _, _, client = pages
-    de = client.get("/").get_data(as_text=True)
-    assert 'href="/impressum/"' in de
-    assert 'href="/datenschutz/"' in de
+    de = client.get("/de/").get_data(as_text=True)
+    assert 'href="/de/impressum/"' in de
+    assert 'href="/de/datenschutz/"' in de
     assert "Open-Meteo" in de
     assert "ERA5" in de
 
-    en = client.get("/en/").get_data(as_text=True)
-    assert 'href="/en/imprint/"' in en
-    assert 'href="/en/privacy/"' in en
+    en = client.get("/").get_data(as_text=True)
+    assert 'href="/imprint/"' in en
+    assert 'href="/privacy/"' in en
     assert "Open-Meteo" in en
 
 
 def test_language_switch_labels_match_page_language(pages) -> None:
     _, _, client = pages
-    de = client.get("/").get_data(as_text=True)
+    de = client.get("/de/").get_data(as_text=True)
     assert 'aria-label="Auf Englisch wechseln"' in de
     assert '<span class="is-active" lang="de">DE</span>' in de
 
-    en = client.get("/en/").get_data(as_text=True)
+    en = client.get("/").get_data(as_text=True)
     assert 'aria-label="Switch to German"' in en
     assert "Auf Deutsch wechseln" not in en
     assert "Auf Englisch wechseln" not in en
@@ -112,7 +112,7 @@ def test_language_switch_labels_match_page_language(pages) -> None:
 
 def test_unknown_route_is_localized(pages) -> None:
     _, _, client = pages
-    de = client.get("/missing-page")
+    de = client.get("/de/missing-page")
     assert de.status_code == 404
     html = de.get_data(as_text=True)
     assert "Seite nicht gefunden" in html
@@ -120,7 +120,7 @@ def test_unknown_route_is_localized(pages) -> None:
     assert f'style.css?v={ASSET_VERSION}' in html
     assert '?v=2"' not in html
 
-    en = client.get("/en/missing-page")
+    en = client.get("/missing-page")
     assert en.status_code == 404
     html = en.get_data(as_text=True)
     assert "Page not found" in html
@@ -130,13 +130,13 @@ def test_unknown_route_is_localized(pages) -> None:
 
 def test_missing_date_explains_no_data(pages) -> None:
     _, _, client = pages
-    de = client.get("/?date=1990-01-01")
+    de = client.get("/de/?date=1990-01-01")
     assert de.status_code == 404
     html = de.get_data(as_text=True)
     assert "Keine Daten für dieses Datum" in html
     assert "Für dieses Datum liegen keine Messwerte vor" in html
 
-    en = client.get("/en/?date=1990-01-01")
+    en = client.get("/?date=1990-01-01")
     assert en.status_code == 404
     html = en.get_data(as_text=True)
     assert "No data for this date" in html
@@ -145,19 +145,19 @@ def test_missing_date_explains_no_data(pages) -> None:
 
 def test_bad_date_and_server_error_pages(pages) -> None:
     _, _, client = pages
-    bad = client.get("/?date=not-a-date")
+    bad = client.get("/de/?date=not-a-date")
     assert bad.status_code == 400
     assert "Ungültige Anfrage" in bad.get_data(as_text=True)
 
-    bad_en = client.get("/en/?date=not-a-date")
+    bad_en = client.get("/?date=not-a-date")
     assert bad_en.status_code == 400
     assert "Bad request" in bad_en.get_data(as_text=True)
 
-    error = client.get("/boom")
+    error = client.get("/de/boom")
     assert error.status_code == 500
     assert "Interner Fehler" in error.get_data(as_text=True)
 
-    error_en = client.get("/en/boom")
+    error_en = client.get("/boom")
     assert error_en.status_code == 500
     assert "Internal error" in error_en.get_data(as_text=True)
 

@@ -333,7 +333,7 @@ def test_frontend_pages_and_interactions(live_server: str, browser: Browser) -> 
     assert after_theme in {"light", "dark"}
     theme.click()
     _shot(page, "desktop-today-full.png", full_page=True)
-    _check_page(page, f"{live_server}/en/", "desktop-en.png")
+    _check_page(page, f"{live_server}/de/", "desktop-de.png")
     _check_page(page, f"{live_server}/?date={past}", "desktop-past.png")
     _check_page(page, f"{live_server}/?date={future}", "desktop-future.png")
 
@@ -389,7 +389,7 @@ def test_frontend_pages_and_interactions(live_server: str, browser: Browser) -> 
     mobile_page = mobile.new_page()
     collect(mobile_page)
     _check_page(mobile_page, f"{live_server}/", "mobile-today.png", mobile=True)
-    _check_page(mobile_page, f"{live_server}/en/", "mobile-en.png", mobile=True)
+    _check_page(mobile_page, f"{live_server}/de/", "mobile-de.png", mobile=True)
     today_index = next(
         index for index, day in enumerate(today_payload["week"]["days"]) if day["is_today"]
     )
@@ -440,7 +440,7 @@ def test_client_navigation_metadata_and_history(live_server: str, browser: Brows
         viewport={"width": 1440, "height": 900}, locale="de-DE", timezone_id="Europe/Berlin"
     )
     page = context.new_page()
-    page.goto(f"{live_server}/?date={past}", wait_until="networkidle")
+    page.goto(f"{live_server}/de/?date={past}", wait_until="networkidle")
     page.locator(".chart-overlay").wait_for(state="attached", timeout=15_000)
 
     selected = page.locator(".weekdays-desktop .day.is-selected")
@@ -475,7 +475,7 @@ def test_client_navigation_metadata_and_history(live_server: str, browser: Brows
     chart_label = page.locator("#chart-svg").get_attribute("aria-label")
     assert chart_label.startswith("Der Tag im Detail: ")
     assert other_short in chart_label
-    assert page.locator(".lang-switch").get_attribute("href") == f"/en/?date={other_date}"
+    assert page.locator(".lang-switch").get_attribute("href") == f"/?date={other_date}"
     assert page.locator('link[rel="canonical"]').get_attribute("href") == canonical
     assert page.locator('meta[property="og:url"]').get_attribute("content") == og_url
 
@@ -495,7 +495,7 @@ def test_client_navigation_metadata_and_history(live_server: str, browser: Brows
     assert chart_label.startswith("Der Tag im Detail: ")
     assert short in chart_label
     expect(page.locator("#chart-desc")).to_contain_text(short)
-    assert page.locator(".lang-switch").get_attribute("href") == f"/en/?date={past}"
+    assert page.locator(".lang-switch").get_attribute("href") == f"/?date={past}"
     assert page.locator('link[rel="canonical"]').get_attribute("href") == canonical
     assert page.locator('meta[property="og:url"]').get_attribute("content") == og_url
     assert page.locator(".reading").get_attribute("aria-live") is None
@@ -510,7 +510,7 @@ def test_client_navigation_metadata_and_history(live_server: str, browser: Brows
 
 def test_cached_today_does_not_push_twice(live_server: str, browser: Browser) -> None:
     context = browser.new_context(
-        viewport={"width": 1440, "height": 900}, locale="de-DE", timezone_id="Europe/Berlin"
+        viewport={"width": 1440, "height": 900}, locale="en-US", timezone_id="Europe/Berlin"
     )
     page = context.new_page()
     page.goto(f"{live_server}/", wait_until="networkidle")
@@ -537,38 +537,38 @@ def test_cached_today_does_not_push_twice(live_server: str, browser: Browser) ->
 
 def test_language_url_first(live_server: str, browser: Browser) -> None:
     context = browser.new_context(
-        viewport={"width": 1440, "height": 900}, locale="de-DE", timezone_id="Europe/Berlin"
+        viewport={"width": 1440, "height": 900}, locale="en-US", timezone_id="Europe/Berlin"
     )
     page = context.new_page()
     page.goto(f"{live_server}/", wait_until="networkidle")
-    expect(page.locator("html")).to_have_attribute("lang", "de")
-
-    # A stored German preference must not override an explicit English URL.
-    page.evaluate("localStorage.setItem('gymstats-lang', 'de')")
-    page.goto(f"{live_server}/en/", wait_until="networkidle")
-    assert page.url.rstrip("/").endswith("/en")
     expect(page.locator("html")).to_have_attribute("lang", "en")
 
-    # DE -> EN -> Back returns to German because the URL wins.
+    # A stored English preference must not override an explicit German URL.
+    page.evaluate("localStorage.setItem('gymstats-lang', 'en')")
+    page.goto(f"{live_server}/de/", wait_until="networkidle")
+    assert page.url.rstrip("/").endswith("/de")
+    expect(page.locator("html")).to_have_attribute("lang", "de")
+
+    # EN -> DE -> Back returns to English because the URL wins.
     page.goto(f"{live_server}/", wait_until="networkidle")
     page.locator(".lang-switch").click()
-    page.wait_for_function("location.pathname === '/en/'")
-    expect(page.locator("html")).to_have_attribute("lang", "en")
+    page.wait_for_function("location.pathname === '/de/'")
+    expect(page.locator("html")).to_have_attribute("lang", "de")
     page.go_back()
     page.wait_for_function("location.pathname === '/'")
-    expect(page.locator("html")).to_have_attribute("lang", "de")
+    expect(page.locator("html")).to_have_attribute("lang", "en")
     context.close()
 
     # Browser-language auto-selection only on the first bare "/" of a session.
     auto = browser.new_context(
-        viewport={"width": 1440, "height": 900}, locale="en-US", timezone_id="Europe/Berlin"
+        viewport={"width": 1440, "height": 900}, locale="de-DE", timezone_id="Europe/Berlin"
     )
     auto_page = auto.new_page()
     auto_page.goto(f"{live_server}/", wait_until="networkidle")
-    auto_page.wait_for_function("location.pathname === '/en/'")
-    expect(auto_page.locator("html")).to_have_attribute("lang", "en")
-    auto_page.goto(f"{live_server}/", wait_until="networkidle")
+    auto_page.wait_for_function("location.pathname === '/de/'")
     expect(auto_page.locator("html")).to_have_attribute("lang", "de")
+    auto_page.goto(f"{live_server}/", wait_until="networkidle")
+    expect(auto_page.locator("html")).to_have_attribute("lang", "en")
     auto.close()
 
 
@@ -578,7 +578,7 @@ def test_freshness_closed_and_chart_integrity(live_server: str, browser: Browser
         viewport={"width": 1440, "height": 900}, locale="de-DE", timezone_id="Europe/Berlin"
     )
     page = context.new_page()
-    page.goto(f"{live_server}/", wait_until="networkidle")
+    page.goto(f"{live_server}/de/", wait_until="networkidle")
     page.locator(".chart-overlay").wait_for(state="attached", timeout=15_000)
 
     state = {"payload": base}

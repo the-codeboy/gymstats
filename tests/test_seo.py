@@ -232,7 +232,7 @@ def test_faq_matches_structured_data_exactly() -> None:
 
 def test_structured_data_has_website_application_and_canonical() -> None:
     payload = make_payload("2026-11-26", future=True)
-    for lang, suffix, language in (("de", "/", "de"), ("en", "/en/", "en")):
+    for lang, suffix, language in (("de", "/de/", "de"), ("en", "/", "en")):
         structured = seo.json_ld(lang, payload, "https://gymstats.example")
         types = [item["@type"] for item in structured]
         assert types == ["WebSite", "WebApplication", "FAQPage"]
@@ -253,10 +253,10 @@ def test_website_id_is_language_specific() -> None:
     payload = make_payload("2026-11-26", future=True)
     de = seo.json_ld("de", payload, "https://gymstats.example")
     en = seo.json_ld("en", payload, "https://gymstats.example")
-    assert de[0]["@id"] == "https://gymstats.example/#website"
-    assert en[0]["@id"] == "https://gymstats.example/en/#website"
-    assert de[0]["url"] == "https://gymstats.example/"
-    assert en[0]["url"] == "https://gymstats.example/en/"
+    assert de[0]["@id"] == "https://gymstats.example/de/#website"
+    assert en[0]["@id"] == "https://gymstats.example/#website"
+    assert de[0]["url"] == "https://gymstats.example/de/"
+    assert en[0]["url"] == "https://gymstats.example/"
 
 
 def test_llms_txt_describes_the_actual_forecast() -> None:
@@ -271,6 +271,15 @@ def test_llms_txt_describes_the_actual_forecast() -> None:
     model = seo.llms_txt(payload, "https://gymstats.example")
     assert "gradient-boosting" in model
     assert "weather" in model
+
+
+def test_llms_txt_lists_an_hourly_forecast() -> None:
+    payload = make_payload("2026-11-24", today=True)
+    text = seo.llms_txt(payload, "https://gymstats.example")
+    assert "## Hourly forecast" in text
+    assert "- 18:00: 100 people (range 80–125)" in text
+    assert "- 23:00: 10 people (range 5–20)" in text
+    assert "- 12:00:" not in text
 
 
 def test_language_switch_labels_target_the_other_language() -> None:
@@ -288,11 +297,11 @@ def test_footer_has_weather_attribution_and_legal_links() -> None:
     de = seo.copy_for("de", payload)
     en = seo.copy_for("en", payload)
     assert de["footer_weather"] == "Wetterdaten:"
-    assert de["imprint_url"] == "/impressum/"
-    assert de["privacy_url"] == "/datenschutz/"
+    assert de["imprint_url"] == "/de/impressum/"
+    assert de["privacy_url"] == "/de/datenschutz/"
     assert en["footer_weather"] == "Weather data:"
-    assert en["imprint_url"] == "/en/imprint/"
-    assert en["privacy_url"] == "/en/privacy/"
+    assert en["imprint_url"] == "/imprint/"
+    assert en["privacy_url"] == "/privacy/"
 
 
 def test_sitemap_is_valid_xml_with_language_alternates() -> None:
@@ -303,7 +312,7 @@ def test_sitemap_is_valid_xml_with_language_alternates() -> None:
     urls = root.findall("sm:url", namespace)
     assert len(urls) == 2
     locations = [url.find("sm:loc", namespace).text for url in urls]
-    assert locations == ["https://gymstats.example/", "https://gymstats.example/en/"]
+    assert locations == ["https://gymstats.example/", "https://gymstats.example/de/"]
     alternates = urls[0].findall("sm:link", {"sm": "http://www.w3.org/1999/xhtml"})
     assert {item.get("hreflang") for item in alternates} == {"en", "de", "x-default"}
     assert urls[0].find("sm:lastmod", namespace).text == "2026-11-24"

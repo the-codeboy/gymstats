@@ -2,7 +2,7 @@
 
 The template, the FAQ block and the JSON-LD all read from the same functions
 so visible copy and structured data cannot drift apart.  The page exists in
-German (``/``) and English (``/en/``); date-specific views keep the same
+English (``/``) and German (``/de/``); date-specific views keep the same
 canonical URL and only change the copy around the data.
 """
 
@@ -620,8 +620,8 @@ def copy_for(lang: str, payload: dict[str, Any]) -> dict[str, Any]:
         "footer_weather": "Wetterdaten:" if lang == "de" else "Weather data:",
         "imprint_label": "Impressum" if lang == "de" else "Imprint",
         "privacy_label": "Datenschutz" if lang == "de" else "Privacy",
-        "imprint_url": "/impressum/" if lang == "de" else "/en/imprint/",
-        "privacy_url": "/datenschutz/" if lang == "de" else "/en/privacy/",
+        "imprint_url": "/de/impressum/" if lang == "de" else "/imprint/",
+        "privacy_url": "/de/datenschutz/" if lang == "de" else "/privacy/",
         "nav": nav,
         "skip_link": nav["skip"],
         "week_nav_label": nav["week"],
@@ -648,7 +648,7 @@ def json_ld(
     copy: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     copy = copy or copy_for(lang, payload)
-    canonical = f"{site_url}/" if lang == "de" else f"{site_url}/en/"
+    canonical = f"{site_url}/de/" if lang == "de" else f"{site_url}/"
     language = "de" if lang == "de" else "en"
     website_id = f"{canonical}#website"
     application_id = f"{canonical}#application"
@@ -718,8 +718,8 @@ def llms_txt(payload: dict[str, Any], site_url: str) -> str:
         "",
         "## Links",
         "",
-        f"- German site: {site_url}/",
-        f"- English site: {site_url}/en/",
+        f"- English site: {site_url}/",
+        f"- German site: {site_url}/de/",
         f"- Source data: {SOURCE_URL}",
         f"- Creator: the-codeboy — {CREATOR_URL}",
         f"- Source code: {REPO_URL}",
@@ -763,6 +763,41 @@ def llms_txt(payload: dict[str, Any], site_url: str) -> str:
     if generated:
         lines.append(f"- Forecast updated: {generated}")
 
+    now = _num(payload.get("now"))
+    hourly: dict[datetime, list[tuple[float | None, float, float | None]]] = {}
+    for point in payload.get("forecast") or []:
+        epoch = _num(point[0]) if len(point) > 0 else None
+        median = _num(point[2]) if len(point) > 2 else None
+        if epoch is None or median is None:
+            continue
+        if now is not None and epoch <= now:
+            continue
+        moment = _local_moment(epoch)
+        if moment is None:
+            continue
+        bucket = moment.replace(minute=0, second=0, microsecond=0)
+        hourly.setdefault(bucket, []).append(
+            (
+                _num(point[1]) if len(point) > 1 else None,
+                median,
+                _num(point[3]) if len(point) > 3 else None,
+            )
+        )
+    if hourly:
+        lines += ["", "## Hourly forecast", ""]
+        for bucket in sorted(hourly):
+            samples = hourly[bucket]
+            median = round(sum(item[1] for item in samples) / len(samples))
+            lows = [item[0] for item in samples if item[0] is not None]
+            highs = [item[2] for item in samples if item[2] is not None]
+            if lows and highs:
+                lines.append(
+                    f"- {bucket:%H:00}: {median} people "
+                    f"(range {round(sum(lows) / len(lows))}–{round(sum(highs) / len(highs))})"
+                )
+            else:
+                lines.append(f"- {bucket:%H:00}: {median} people")
+
     lines += ["", "## About the data", ""]
     if meta.get("kind") == "model":
         forecast_text = (
@@ -794,14 +829,14 @@ def sitemap(settings, lastmod: str) -> str:
     base = settings.site_url
     entries = [
         ("/", "1.0"),
-        ("/en/", "0.9"),
+        ("/de/", "0.9"),
     ]
     urls = []
     for path, priority in entries:
         url = f"{base}{path}"
         alternates = (
-            f'<xhtml:link rel="alternate" hreflang="de" href="{html.escape(base + "/", quote=True)}"/>'
-            f'<xhtml:link rel="alternate" hreflang="en" href="{html.escape(base + "/en/", quote=True)}"/>'
+            f'<xhtml:link rel="alternate" hreflang="de" href="{html.escape(base + "/de/", quote=True)}"/>'
+            f'<xhtml:link rel="alternate" hreflang="en" href="{html.escape(base + "/", quote=True)}"/>'
             f'<xhtml:link rel="alternate" hreflang="x-default" href="{html.escape(base + "/", quote=True)}"/>'
         )
         urls.append(

@@ -362,7 +362,7 @@ def test_llms_txt_summarises_today(web) -> None:
     assert "Current visitors: 77" in text
     assert "Best time to go:" in text
     assert "https://the-codeboy.com/" in text
-    assert f"{settings.site_url}/en/" in text
+    assert f"{settings.site_url}/de/" in text
     assert f"Today: {now.date().strftime('%A')}" in text
 
 
@@ -466,7 +466,7 @@ def test_html_etag_and_cache_control(web) -> None:
     first = client.get("/")
     assert first.status_code == 200
     etag = first.headers["ETag"]
-    assert first.headers["Content-Language"] == "de"
+    assert first.headers["Content-Language"] == "en"
     assert first.headers["Cache-Control"].startswith("public, max-age=30")
     second = client.get("/", headers={"If-None-Match": etag})
     assert second.status_code == 304
@@ -638,13 +638,13 @@ def test_forged_host_is_rejected_before_redirecting(web) -> None:
 def test_redirects_are_not_cached(web) -> None:
     _, _, client, _ = web
     response = client.get("/en")
-    assert response.status_code == 308
-    assert response.headers["Location"].endswith("/en/")
+    assert response.status_code == 301
+    assert response.headers["Location"].endswith("/")
     assert response.headers["Cache-Control"] == "no-store"
 
     permanent = client.get("/de/")
-    assert permanent.status_code == 301
-    assert permanent.headers["Cache-Control"] == "no-store"
+    assert permanent.status_code == 200
+    assert permanent.headers["Content-Language"] == "de"
 
 
 @pytest.mark.parametrize(

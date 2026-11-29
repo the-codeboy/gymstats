@@ -187,7 +187,7 @@
   }
 
   function langRoot() {
-    return lang === "de" ? "/" : "/en/";
+    return lang === "de" ? "/de/" : "/";
   }
 
   function isClosed(data) {
@@ -248,7 +248,7 @@
   }
 
   function languageHref(data) {
-    const base = lang === "de" ? "/en/" : "/";
+    const base = lang === "de" ? "/" : "/de/";
     return data.is_today ? base : `${base}?date=${encodeURIComponent(data.date)}`;
   }
 

@@ -200,10 +200,10 @@ LEGAL_PAGES: dict[str, dict[str, dict[str, Any]]] = {
 }
 
 LEGAL_URLS = {
-    ("de", "impressum"): ("/impressum/", "/en/imprint/"),
-    ("de", "datenschutz"): ("/datenschutz/", "/en/privacy/"),
-    ("en", "imprint"): ("/en/imprint/", "/impressum/"),
-    ("en", "privacy"): ("/en/privacy/", "/datenschutz/"),
+    ("de", "impressum"): ("/de/impressum/", "/imprint/"),
+    ("de", "datenschutz"): ("/de/datenschutz/", "/privacy/"),
+    ("en", "imprint"): ("/imprint/", "/de/impressum/"),
+    ("en", "privacy"): ("/privacy/", "/de/datenschutz/"),
 }
 
 

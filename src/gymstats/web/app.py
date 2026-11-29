@@ -75,9 +75,9 @@ CHROME = {
         "footer_note": "Unabhängiges Projekt, nicht mit der RWTH Aachen verbunden.",
         "footer_links_label": "Links",
         "imprint_label": "Impressum",
-        "imprint_url": "/impressum/",
+        "imprint_url": "/de/impressum/",
         "privacy_label": "Datenschutz",
-        "privacy_url": "/datenschutz/",
+        "privacy_url": "/de/datenschutz/",
     },
     "en": {
         "site_nav": "Site",
@@ -89,9 +89,9 @@ CHROME = {
         "footer_note": "Independent project, not affiliated with RWTH Aachen.",
         "footer_links_label": "Links",
         "imprint_label": "Imprint",
-        "imprint_url": "/en/imprint/",
+        "imprint_url": "/imprint/",
         "privacy_label": "Privacy",
-        "privacy_url": "/en/privacy/",
+        "privacy_url": "/privacy/",
     },
 }
 
@@ -124,7 +124,7 @@ ERROR_TEXT = {
 
 
 def _language_for_path(path: str) -> str:
-    return "en" if path == "/en" or path.startswith("/en/") else "de"
+    return "de" if path == "/de" or path.startswith("/de/") else "en"
 
 
 def _data_freshness(watermark: dict[str, Any], now: datetime) -> dict[str, Any]:
@@ -292,7 +292,7 @@ def create_app(
             return _not_modified(etag, cache_control=cache_control, language=language)
         copy = seo.copy_for(lang, payload)
         structured = seo.json_ld(lang, payload, settings.site_url, copy=copy)
-        canonical = f"{settings.site_url}/" if lang == "de" else f"{settings.site_url}/en/"
+        canonical = f"{settings.site_url}/de/" if lang == "de" else f"{settings.site_url}/"
         initial_json = _dumps(payload)
         html = render_template(
             "index.html",
@@ -331,7 +331,7 @@ def create_app(
             other_url=other_path,
             other_lang="en" if lang == "de" else "de",
             asset_version=ASSET_VERSION,
-            home_url="/" if lang == "de" else "/en/",
+            home_url="/de/" if lang == "de" else "/",
             chrome=CHROME[lang],
             repo_url=seo.REPO_URL,
         )
@@ -350,7 +350,7 @@ def create_app(
         title, detail = text["no_data"] if no_data else text.get(code, text[500])
         # Reflecting the request path here would let /en//evil.com become a
         # protocol-relative redirect. The language switch goes to its root.
-        other_url = "/en/" if lang == "de" else "/"
+        other_url = "/" if lang == "de" else "/de/"
         response = make_response(
             render_template(
                 "error.html",
@@ -359,7 +359,7 @@ def create_app(
                 detail=detail,
                 lang=lang,
                 asset_version=ASSET_VERSION,
-                home_url="/" if lang == "de" else "/en/",
+                home_url="/de/" if lang == "de" else "/",
                 other_url=other_url,
                 other_lang="en" if lang == "de" else "de",
                 chrome=CHROME[lang],
@@ -372,31 +372,49 @@ def create_app(
 
     @app.get("/")
     def home():
-        return render_day("de")
-
-    @app.get("/en/")
-    def home_en():
         return render_day("en")
 
     @app.get("/de/")
     def home_de():
-        return redirect(url_for("home"), code=301)
+        return render_day("de")
 
-    @app.get("/impressum/")
-    def impressum():
-        return render_legal("de", "impressum")
+    @app.get("/en")
+    @app.get("/en/")
+    def home_en():
+        return redirect(url_for("home", **request.args.to_dict()), code=301)
 
-    @app.get("/datenschutz/")
-    def datenschutz():
-        return render_legal("de", "datenschutz")
-
-    @app.get("/en/imprint/")
+    @app.get("/imprint/")
     def imprint():
         return render_legal("en", "imprint")
 
-    @app.get("/en/privacy/")
+    @app.get("/privacy/")
     def privacy():
         return render_legal("en", "privacy")
+
+    @app.get("/de/impressum/")
+    def impressum():
+        return render_legal("de", "impressum")
+
+    @app.get("/de/datenschutz/")
+    def datenschutz():
+        return render_legal("de", "datenschutz")
+
+    # Old language-specific legal URLs and the previous German defaults.
+    @app.get("/impressum/")
+    def old_impressum():
+        return redirect("/de/impressum/", code=301)
+
+    @app.get("/datenschutz/")
+    def old_datenschutz():
+        return redirect("/de/datenschutz/", code=301)
+
+    @app.get("/en/imprint/")
+    def old_imprint():
+        return redirect("/imprint/", code=301)
+
+    @app.get("/en/privacy/")
+    def old_privacy():
+        return redirect("/privacy/", code=301)
 
     @app.get("/api/day")
     def api_day():

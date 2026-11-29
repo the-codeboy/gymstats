@@ -9,8 +9,8 @@
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#ffffff" id="theme-color">
   <link rel="canonical" href="{{ canonical }}">
-  <link rel="alternate" hreflang="de" href="{{ site_url }}/">
-  <link rel="alternate" hreflang="en" href="{{ site_url }}/en/">
+  <link rel="alternate" hreflang="de" href="{{ site_url }}/de/">
+  <link rel="alternate" hreflang="en" href="{{ site_url }}/">
   <link rel="alternate" hreflang="x-default" href="{{ site_url }}/">
   <link rel="icon" href="/static/favicon.svg?v={{ asset_version }}" type="image/svg+xml">
   <link rel="icon" href="/static/favicon-32.png?v={{ asset_version }}" sizes="32x32" type="image/png">
@@ -47,15 +47,15 @@
   <a class="skip-link" href="#main">{{ copy.skip_link }}</a>
 
   <nav class="utility-bar" aria-label="{{ copy.site_nav }}">
-    <a class="brand" href="{{ '/' if lang == 'de' else '/en/' }}">Gymstats</a>
+    <a class="brand" href="{{ '/de/' if lang == 'de' else '/' }}">Gymstats</a>
     {% if lang == 'de' %}
-    <a class="lang-switch" href="/en/{% if not payload.is_today %}?date={{ payload.date }}{% endif %}" hreflang="en" aria-label="{{ copy.lang_switch_label }}">
+    <a class="lang-switch" href="/{% if not payload.is_today %}?date={{ payload.date }}{% endif %}" hreflang="en" aria-label="{{ copy.lang_switch_label }}">
       <span class="is-active" lang="de">DE</span>
       <span class="lang-sep" aria-hidden="true">/</span>
       <span lang="en">EN</span>
     </a>
     {% else %}
-    <a class="lang-switch" href="/{% if not payload.is_today %}?date={{ payload.date }}{% endif %}" hreflang="de" aria-label="{{ copy.lang_switch_label }}">
+    <a class="lang-switch" href="/de/{% if not payload.is_today %}?date={{ payload.date }}{% endif %}" hreflang="de" aria-label="{{ copy.lang_switch_label }}">
       <span lang="de">DE</span>
       <span class="lang-sep" aria-hidden="true">/</span>
       <span class="is-active" lang="en">EN</span>
@@ -78,7 +78,7 @@
           <span class="reading-unit" id="current-unit">{{ copy.reading_unit }}</span>
           <span class="reading-context" id="reading-context">{{ copy.reading_context }}</span>
         </p>
-        <div class="week-today" id="week-today"{% if payload.week.has_today %} hidden{% endif %}><a class="today-jump" href="{{ '/' if lang == 'de' else '/en/' }}"><span aria-hidden="true">↺</span> {{ copy.today_jump }}</a></div>
+        <div class="week-today" id="week-today"{% if payload.week.has_today %} hidden{% endif %}><a class="today-jump" href="{{ '/de/' if lang == 'de' else '/' }}"><span aria-hidden="true">↺</span> {{ copy.today_jump }}</a></div>
       </div>
 
       {% macro render_days(days, extra_class) %}
