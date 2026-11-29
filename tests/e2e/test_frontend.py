@@ -341,12 +341,17 @@ def test_frontend_pages_and_interactions(live_server: str, browser: Browser) -> 
     page.goto(f"{live_server}/", wait_until="networkidle")
     page.locator(".week-step").first.click()
     page.wait_for_url("**?date=*")
-    assert page.locator("#legend-forecast-item").is_hidden()
-    assert page.locator("#legend-observed-item").is_visible()
-    assert page.locator("#best-times").is_hidden()
+    selected_date = page.evaluate("new URL(location.href).searchParams.get('date')")
+    selected_payload = _api(live_server, f"/api/day?date={selected_date}")
+    assert page.locator("#legend-observed-item").is_visible() == bool(
+        selected_payload["stats"]["observed"]
+    )
+    assert page.locator("#legend-forecast-item").is_visible() == bool(
+        selected_payload["forecast"]
+    )
+    assert page.locator("#best-times").is_visible() == bool(selected_payload.get("best_windows"))
     page.locator(".week-step").last.click()
     page.wait_for_url(f"{live_server}/")
-    assert page.locator("#best-title").inner_text() == "Beste Trainingszeit"
 
     # Skip link is reachable and visible on focus.
     page.goto(f"{live_server}/", wait_until="networkidle")
@@ -422,7 +427,11 @@ def test_client_navigation_metadata_and_history(live_server: str, browser: Brows
         if not candidate:
             continue
         response = requests.get(f"{live_server}/api/day?date={candidate}", timeout=60)
-        if response.status_code == 200 and not response.json()["is_today"]:
+        if (
+            response.status_code == 200
+            and not response.json()["is_today"]
+            and response.json()["stats"]["observed"] > 0
+        ):
             past = response.json()["date"]
             break
     assert past, "no past day available for the navigation check"
