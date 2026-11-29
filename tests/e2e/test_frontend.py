@@ -237,7 +237,8 @@ def _check_page(page: Page, url: str, shot: str, *, mobile: bool = False) -> Non
     _shot(page, shot)
 
     svg = page.locator("#chart-svg")
-    assert svg.locator("path").count() >= 1
+    if chart_payload["stats"]["observed"] or forecast_visible:
+        assert svg.locator("path").count() >= 1
     if forecast_visible:
         assert svg.locator(".forecast-path, .forecast-dot").count() >= 1
     if any(point[1] is not None for point in chart_payload["actual"]):

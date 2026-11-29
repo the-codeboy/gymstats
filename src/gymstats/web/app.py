@@ -50,8 +50,11 @@ _PERMISSIONS_POLICY = (
     "hid=(), interest-cohort=(), browsing-topics=()"
 )
 _CONTENT_SECURITY_POLICY = (
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-    "font-src 'self'; connect-src 'self'; base-uri 'none'; object-src 'none'; "
+    "default-src 'self'; "
+    "script-src 'self' https://umami.jerks.the-codeboy.com; "
+    "style-src 'self'; img-src 'self' data:; "
+    "font-src 'self'; connect-src 'self' https://umami.jerks.the-codeboy.com; "
+    "base-uri 'none'; object-src 'none'; "
     "frame-src 'none'; worker-src 'none'; media-src 'none'; form-action 'self'; "
     "frame-ancestors 'none'"
 )

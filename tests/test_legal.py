@@ -63,6 +63,8 @@ def test_legal_pages_are_localized(pages) -> None:
     assert "localStorage" in privacy
     assert "gymstats-theme" in privacy
     assert "gymstats-lang" in privacy
+    assert "Umami" in privacy
+    assert "Art. 6 Abs. 1 lit. f DSGVO" in privacy
     assert "Open-Meteo" in privacy
     assert "ERA5" in privacy
     assert "keine Cookies für Analyse" in privacy
@@ -80,6 +82,8 @@ def test_legal_pages_are_localized(pages) -> None:
     privacy_en = client.get("/privacy/").get_data(as_text=True)
     assert "localStorage" in privacy_en
     assert "gymstats-lang" in privacy_en
+    assert "Umami" in privacy_en
+    assert "Art. 6(1)(f) GDPR" in privacy_en
     assert "Open-Meteo" in privacy_en
     assert "No cookies are set for analytics" in privacy_en
 

@@ -614,6 +614,8 @@ def test_security_policy_directives(web) -> None:
     response = client.get("/")
     directives = _directives(response.headers["Content-Security-Policy"])
     assert directives["default-src"] == "'self'"
+    assert directives["script-src"] == "'self' https://umami.jerks.the-codeboy.com"
+    assert directives["connect-src"] == "'self' https://umami.jerks.the-codeboy.com"
     assert directives["base-uri"] == "'none'"
     assert directives["object-src"] == "'none'"
     assert directives["frame-src"] == "'none'"
@@ -696,6 +698,18 @@ def test_error_page_language_link_stays_local(web, path: str) -> None:
     hrefs = re.findall(r'href="([^"]*)"', html)
     assert hrefs
     assert all(not href.startswith("//") for href in hrefs)
+
+
+def test_umami_tracker_is_loaded_on_the_home_page(web) -> None:
+    _, _, client, _ = web
+    response = client.get("/")
+    html = response.get_data(as_text=True)
+    assert 'src="https://umami.jerks.the-codeboy.com/script.js"' in html
+    assert 'data-website-id="5104dcd8-5999-4303-b54e-67ce63e9267a"' in html
+    assert 'data-domains="gymstats.the-codeboy.com"' in html
+    assert "script-src 'self' https://umami.jerks.the-codeboy.com" in response.headers[
+        "Content-Security-Policy"
+    ]
 
 
 def test_initial_data_cannot_break_out_of_its_script_tag(tmp_path: Path) -> None:

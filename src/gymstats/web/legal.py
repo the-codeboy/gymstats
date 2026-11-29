@@ -1,7 +1,7 @@
 """Imprint and privacy copy for the private Gymstats site.
 
-The content is intentionally factual: the site has no accounts, no analytics
-and no cookies beyond the visitor's own browser storage.
+The content is intentionally factual: the site has no accounts, uses
+privacy-friendly cookieless analytics and only one functional language cookie.
 """
 
 from __future__ import annotations
@@ -61,10 +61,22 @@ LEGAL_PAGES: dict[str, dict[str, dict[str, Any]]] = {
                     ),
                 },
                 {
-                    "heading": "Keine Analyse oder Werbung",
+                    "heading": "Reichweitenmessung mit Umami",
                     "paragraphs": (
-                        "Gymstats setzt keine Analyse-, Werbe- oder Tracking-Dienste ein und legt "
-                        "keine Benutzerkonten an.",
+                        "Gymstats nutzt Umami, eine datenschutzfreundliche Open-Source-Software zur "
+                        "Reichweitenmessung. Die Auswertung erfolgt auf einem eigenen Server. "
+                        "Erfasst werden Seitenaufrufe, Referrer, Browser, Betriebssystem, Gerätetyp, "
+                        "Sprache, Land, Bildschirmgröße und technische Ladezeiten.",
+                        "Umami setzt keine Cookies, verfolgt keine Besucher über andere Websites "
+                        "hinweg und erstellt keine Nutzerprofile. Für die anonyme Zuordnung von "
+                        "Sitzungen wird die IP-Adresse zusammen mit dem User-Agent und einem "
+                        "wechselnden Salt verarbeitet; die IP-Adresse wird nicht als Feld in den "
+                        "Analysedaten gespeichert. Die Daten dienen nur dieser Auswertung, werden "
+                        "nicht für Werbung genutzt und nicht an Dritte weitergegeben.",
+                        "Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse an "
+                        "einer datenschutzfreundlichen Reichweitenmessung). Die Messung lässt sich "
+                        "durch einen Content-Blocker oder das Blockieren des Analyse-Skripts "
+                        "verhindern.",
                     ),
                 },
                 {
@@ -75,7 +87,9 @@ LEGAL_PAGES: dict[str, dict[str, dict[str, Any]]] = {
                         "funktionalen Cookie gespeichert (Schlüssel gymstats-lang), damit die Seite "
                         "beim nächsten Besuch in derselben Sprache erscheint. Das Cookie wird bei "
                         "jeder Anfrage an den Server übertragen; Theme und Sprache lassen sich "
-                        "jederzeit über die Browsereinstellungen löschen.",
+                        "jederzeit über die Browsereinstellungen löschen. Umami legt außerdem einen "
+                        "technischen Cache-Schlüssel im localStorage ab, um doppelte Seitenaufrufe "
+                        "zu vermeiden.",
                         "Es werden keine Cookies für Analyse, Werbung oder Tracking gesetzt.",
                     ),
                 },
@@ -154,10 +168,20 @@ LEGAL_PAGES: dict[str, dict[str, dict[str, Any]]] = {
                     ),
                 },
                 {
-                    "heading": "No analytics or advertising",
+                    "heading": "Audience measurement with Umami",
                     "paragraphs": (
-                        "Gymstats uses no analytics, advertising or tracking services and has no user "
-                        "accounts.",
+                        "Gymstats uses Umami, privacy-friendly open-source audience measurement, "
+                        "hosted on our own server. It records page views, referrer, browser, "
+                        "operating system, device type, language, country, screen size and technical "
+                        "load times.",
+                        "Umami sets no cookies, does not track visitors across other websites and "
+                        "does not create user profiles. To group sessions anonymously, the IP address "
+                        "is processed together with the user agent and a rotating salt; the IP address "
+                        "is not stored as a field in the analytics data. The data is used only for "
+                        "this measurement, not for advertising, and is not shared with third parties.",
+                        "The legal basis is Art. 6(1)(f) GDPR (legitimate interest in "
+                        "privacy-friendly audience measurement). You can prevent measurement with a "
+                        "content blocker or by blocking the analytics script.",
                     ),
                 },
                 {
@@ -167,7 +191,8 @@ LEGAL_PAGES: dict[str, dict[str, dict[str, Any]]] = {
                         "(key gymstats-theme). The selected language is stored in a functional cookie "
                         "(key gymstats-lang) so the page opens in the same language next time. The "
                         "cookie is sent with every request to the server; theme and language can be "
-                        "removed at any time via your browser settings.",
+                        "removed at any time via your browser settings. Umami also stores a technical "
+                        "cache key in localStorage to avoid double-counting page views.",
                         "No cookies are set for analytics, advertising or tracking.",
                     ),
                 },
