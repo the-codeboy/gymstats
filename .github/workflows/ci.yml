@@ -10,10 +10,12 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
           python-version: "3.12"
           enable-cache: true
@@ -21,3 +23,32 @@ jobs:
       - run: uv run ruff check .
       - run: uv run pytest -m "not e2e"
       - run: docker compose config --quiet
+      - name: Audit locked runtime dependencies
+        run: |
+          uv export --frozen --no-dev --no-emit-project --no-hashes -o "$RUNNER_TEMP/requirements-audit.txt"
+          uvx pip-audit -r "$RUNNER_TEMP/requirements-audit.txt"
+      - name: Build image
+        run: docker build -t gymstats:ci .
+      - name: Smoke test image
+        run: |
+          mkdir -p ci-data
+          docker run -d --name gymstats-ci \
+            --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" \
+            -e GYMSTATS_SCHEDULER=0 \
+            -p 127.0.0.1:18081:8081 \
+            -v "$PWD/ci-data:/data" \
+            gymstats:ci
+          ready=0
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18081/api/health >/dev/null; then ready=1; break; fi
+            sleep 2
+          done
+          test "$ready" = 1
+          # An empty database renders 404 at "/"; add one observation first.
+          docker exec gymstats-ci python -c "import sqlite3, datetime; c=sqlite3.connect('/data/people_at_the_gym.db'); c.execute('INSERT INTO gym (timestamp, people) VALUES (?, ?)', (datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'), 42)); c.commit()"
+          curl -fsS http://127.0.0.1:18081/ >/dev/null
+          docker logs gymstats-ci
+      - name: Stop smoke container
+        if: always()
+        run: docker rm -f gymstats-ci || true
