@@ -16,6 +16,7 @@ artifact is then refit on all available days with recency weights.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import shutil
@@ -44,6 +45,9 @@ from ..features import (
 )
 from .model import (
     ModelBundle,
+    _atomic_temp,
+    _ensure_private_dir,
+    _restrict_dir,
     calibrate_intervals,
     evaluate_point,
     evaluate_predictions,
@@ -64,17 +68,35 @@ def _json_safe(value: Any) -> Any:
 
 
 def _atomic_write(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(path.suffix + f".tmp{os.getpid()}")
-    temp.write_text(text, encoding="utf-8")
-    os.replace(temp, path)
+    path = Path(path)
+    _ensure_private_dir(path.parent)
+    fd, temp_name = _atomic_temp(path)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp_name, path)
+    except Exception:
+        with contextlib.suppress(OSError):
+            os.unlink(temp_name)
+        raise
 
 
 def _copy_atomic(source: Path, target: Path) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temp = target.with_suffix(target.suffix + f".tmp{os.getpid()}")
-    shutil.copy2(source, temp)
-    os.replace(temp, target)
+    target = Path(target)
+    _restrict_dir(target.parent)
+    fd, temp_name = _atomic_temp(target)
+    try:
+        with os.fdopen(fd, "wb") as dst, source.open("rb") as src:
+            shutil.copyfileobj(src, dst)
+            dst.flush()
+            os.fsync(dst.fileno())
+        os.replace(temp_name, target)
+    except Exception:
+        with contextlib.suppress(OSError):
+            os.unlink(temp_name)
+        raise
 
 
 def _baseline_metrics(frame: pd.DataFrame) -> dict[str, Any]:
@@ -304,6 +326,7 @@ def train_model(
     }
 
     target = Path(output) if output else settings.model_dir / "current.joblib"
+    _restrict_dir(settings.model_dir)
     metadata_path = target.with_suffix(".json")
     bundle.save(target, metadata_path)
     versioned = settings.model_dir / "versions" / f"{bundle.version}.joblib"

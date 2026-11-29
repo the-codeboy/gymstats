@@ -85,11 +85,10 @@ def connect(path: str | Path, *, write: bool = False, timeout: float = 15.0) -> 
         conn.execute("PRAGMA synchronous=NORMAL")
         conn.execute("PRAGMA busy_timeout=15000")
     else:
+        # Read paths must fail closed: creating an empty database when the
+        # real one is missing or unmounted would silently serve wrong data.
         uri = f"file:{path}?mode=ro"
-        try:
-            conn = sqlite3.connect(uri, uri=True, timeout=timeout)
-        except sqlite3.OperationalError:
-            conn = sqlite3.connect(path, timeout=timeout)
+        conn = sqlite3.connect(uri, uri=True, timeout=timeout)
         conn.execute("PRAGMA query_only=ON")
         conn.execute("PRAGMA busy_timeout=5000")
     conn.row_factory = sqlite3.Row

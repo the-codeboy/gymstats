@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import sys
+import types
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -31,6 +33,35 @@ def image_bytes(seed: int = 0) -> bytes:
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
     return buffer.getvalue()
+
+
+class FakeResponse:
+    def __init__(self, chunks=(), *, status: int = 200, headers: dict[str, str] | None = None):
+        self.status_code = status
+        self.headers = headers if headers is not None else {"Content-Type": "image/png"}
+        self.chunks = list(chunks)
+        self.closed = False
+        self.iterated = False
+
+    def raise_for_status(self) -> None:
+        assert self.status_code < 400
+
+    def iter_content(self, chunk_size: int = 1):
+        self.iterated = True
+        yield from self.chunks
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class FakeSession:
+    def __init__(self, response: FakeResponse):
+        self.response = response
+        self.calls: list[dict[str, object]] = []
+
+    def get(self, url: str, **kwargs: object) -> FakeResponse:
+        self.calls.append({"url": url, **kwargs})
+        return self.response
 
 
 def test_parse_ocr_validation() -> None:
@@ -202,20 +233,116 @@ def test_scrape_once_records_failures(tmp_path: Path) -> None:
         raise RuntimeError("network down")
 
     assert scraper.scrape_once(settings, fetcher=failing_fetcher, now=datetime(2026, 1, 1, 12)) is None
-    assert "network down" in (db.get_meta(settings.db_path, "last_scrape_error") or "")
+    # The persisted value is a failure class only; details stay in the log.
+    assert db.get_meta(settings.db_path, "last_scrape_error") == "RuntimeError"
     assert db.fetch_observations(
         settings.db_path, datetime(2026, 1, 1), datetime(2026, 1, 2)
     ) == []
 
 
-def test_image_cache_is_bounded(tmp_path: Path) -> None:
+def test_scrape_once_records_ocr_timeout_as_class_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = make_settings(tmp_path)
+
+    def timeout(*args: object, **kwargs: object) -> str:
+        raise RuntimeError("Tesseract process timeout after 20s")
+
+    monkeypatch.setitem(
+        sys.modules, "pytesseract", types.SimpleNamespace(image_to_string=timeout)
+    )
+    assert (
+        scraper.scrape_once(
+            settings,
+            now=datetime(2026, 1, 1, 12),
+            fetcher=lambda: image_bytes(1),
+        )
+        is None
+    )
+    error = db.get_meta(settings.db_path, "last_scrape_error")
+    assert error == "RuntimeError"
+    assert "Tesseract" not in (error or "")
+
+
+def test_ocr_uses_bounded_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_image_to_string(image: Image.Image, **kwargs: object) -> str:
+        captured.update(kwargs)
+        return "42"
+
+    monkeypatch.setitem(
+        sys.modules,
+        "pytesseract",
+        types.SimpleNamespace(image_to_string=fake_image_to_string),
+    )
+    assert scraper._ocr_image(Image.new("RGB", (20, 20))) == "42"
+    assert captured["timeout"] == scraper.OCR_TIMEOUT_SECONDS
+
+
+def test_load_image_rejects_huge_dimensions_before_decoding(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class HugeImage:
+        width = 5000
+        height = 5000
+
+        def load(self) -> None:
+            raise AssertionError("oversized image must not be decoded")
+
+    monkeypatch.setattr(scraper.Image, "open", lambda _: HugeImage())
+    with pytest.raises(ValueError, match="too large"):
+        scraper._load_image(b"ignored")
+    assert Image.MAX_IMAGE_PIXELS == scraper.MAX_IMAGE_PIXELS
+
+
+def test_fetch_image_streams_and_rejects_oversized_body() -> None:
+    response = FakeResponse(
+        [b"x" * (scraper.MAX_IMAGE_BYTES // 2 + 1), b"x" * (scraper.MAX_IMAGE_BYTES // 2 + 1)]
+    )
+    session = FakeSession(response)
+    with pytest.raises(ValueError, match="too large"):
+        scraper.fetch_image(session=session)
+    assert response.closed
+    assert session.calls[0]["stream"] is True
+    assert session.calls[0]["allow_redirects"] is False
+
+
+def test_fetch_image_rejects_declared_oversized_body_before_reading() -> None:
+    response = FakeResponse(
+        [b"unused"],
+        headers={
+            "Content-Type": "image/png",
+            "Content-Length": str(scraper.MAX_IMAGE_BYTES + 1),
+        },
+    )
+    with pytest.raises(ValueError, match="too large"):
+        scraper.fetch_image(session=FakeSession(response))
+    assert not response.iterated
+    assert response.closed
+
+
+def test_fetch_image_rejects_redirect() -> None:
+    response = FakeResponse(
+        [],
+        status=302,
+        headers={"Content-Type": "text/html", "Location": "https://evil.example/"},
+    )
+    with pytest.raises(ValueError, match="redirected"):
+        scraper.fetch_image(session=FakeSession(response))
+    assert response.closed
+
+
+def test_image_cache_is_bounded_in_memory_and_on_disk(tmp_path: Path) -> None:
     path = tmp_path / "images.json"
-    entries = {hashlib.sha256(str(index).encode()).hexdigest(): index for index in range(700)}
+    entries = {hashlib.sha256(str(index).encode()).hexdigest(): index for index in range(1000)}
     scraper.save_image_cache(path, entries)
+    assert len(entries) == scraper.IMAGE_CACHE_LIMIT
     loaded = scraper.load_image_cache(path)
-    assert len(loaded) == scraper.IMAGE_CACHE_LIMIT
+    assert loaded == entries
     # The newest entries survive trimming.
-    assert loaded[hashlib.sha256(b"699").hexdigest()] == 699
+    assert entries[hashlib.sha256(b"999").hexdigest()] == 999
+    assert hashlib.sha256(b"487").hexdigest() not in entries
 
 
 def test_cli_once_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

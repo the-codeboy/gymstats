@@ -66,6 +66,59 @@ def test_previous_runs_payload_is_split_by_lead_and_aggregated():
     assert day1["sunshine_duration"] == 1440.0
 
 
+def test_weather_payload_shape_and_row_count_are_validated():
+    with pytest.raises(weather.WeatherError):
+        weather._zip_hourly({"hourly": ["not", "a", "dict"]})
+    with pytest.raises(weather.WeatherError):
+        weather._zip_daily({"daily": "not a dict"})
+    with pytest.raises(weather.WeatherError):
+        weather._zip_hourly({"hourly": {"time": "2026-01-10T10:00"}})
+    too_many = [f"2026-01-10T{index % 24:02d}:00" for index in range(weather.MAX_HOURLY_ROWS + 1)]
+    with pytest.raises(weather.WeatherError):
+        weather._zip_hourly({"hourly": {"time": too_many}})
+    too_many_days = [f"2026-01-{index % 28 + 1:02d}" for index in range(weather.MAX_DAILY_ROWS + 1)]
+    with pytest.raises(weather.WeatherError):
+        weather._zip_daily({"daily": {"time": too_many_days}})
+
+
+def test_get_json_bounds_response_size_and_requires_object(monkeypatch):
+    class Response:
+        status_code = 200
+        headers: dict[str, str] = {}
+
+        def __init__(self, chunks):
+            self.chunks = chunks
+            self.closed = False
+
+        def raise_for_status(self):
+            return None
+
+        def iter_content(self, chunk_size=1):
+            yield from self.chunks
+
+        def close(self):
+            self.closed = True
+
+    calls = []
+
+    def fake_get(url, **kwargs):
+        calls.append(kwargs)
+        return responses[0]
+
+    monkeypatch.setattr(weather.requests, "get", fake_get)
+    monkeypatch.setattr(weather.time, "sleep", lambda _: None)
+
+    responses = [Response([b"x" * (weather.MAX_WEATHER_BYTES + 1)])]
+    with pytest.raises(weather.WeatherError, match="too large"):
+        weather._get_json(weather.ARCHIVE_URL, {}, attempts=1)
+    assert responses[0].closed
+    assert calls[0]["stream"] is True
+
+    responses = [Response([b"[]"])]
+    with pytest.raises(weather.WeatherError, match="not an object"):
+        weather._get_json(weather.ARCHIVE_URL, {}, attempts=1)
+
+
 def _seed_hourly(settings: Settings, *, observed_temps: dict[datetime, float], forecast_temps: dict[datetime, float]):
     db.upsert_weather(
         settings.db_path,

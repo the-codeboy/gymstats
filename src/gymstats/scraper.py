@@ -53,8 +53,13 @@ HEADERS = {
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 MAX_IMAGE_PIXELS = 4_000_000
 IMAGE_CACHE_LIMIT = 512
+OCR_TIMEOUT_SECONDS = 20
 UNCHANGED_STORE_SECONDS = 5 * 60
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+# Pillow refuses images above twice this limit at open time and warns above it;
+# the explicit dimension check in ``_load_image`` enforces the exact limit.
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 
 
 # --------------------------------------------------------------------- cache
@@ -105,11 +110,15 @@ def save_image_cache(path: Path, cache: dict[str, int]) -> None:
     """Atomically persist a bounded cache.
 
     The temporary file is flushed and fsynced before ``os.replace`` so a
-    crashed OCR process can never leave a half-written cache behind.
+    crashed OCR process can never leave a half-written cache behind.  The
+    caller's dict is trimmed in place for the same reason: the scraper is a
+    long-running process and must not grow its cache without bound.
     """
     entries = _normalise_cache(cache)
     if len(entries) > IMAGE_CACHE_LIMIT:
         entries = dict(list(entries.items())[-IMAGE_CACHE_LIMIT:])
+    cache.clear()
+    cache.update(entries)
     payload = {"entries": entries}
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
@@ -161,11 +170,15 @@ def parse_ocr(text: str, *, capacity: int) -> int:
 def _load_image(content: bytes) -> Image.Image:
     try:
         image = Image.open(io.BytesIO(content))
+        # Check the header dimensions before decoding pixels; ``load`` would
+        # allocate width * height * channels bytes and could exhaust memory.
+        if image.width * image.height > MAX_IMAGE_PIXELS:
+            raise ValueError("image is too large")
         image.load()
+    except ValueError:
+        raise
     except Exception as exc:
         raise ValueError("response is not a valid image") from exc
-    if image.width * image.height > MAX_IMAGE_PIXELS:
-        raise ValueError("image is too large")
     if image.width < 5 or image.height < 5:
         raise ValueError("image is too small")
     return ImageOps.exif_transpose(image).convert("RGB")
@@ -179,7 +192,9 @@ def _ocr_image(image: Image.Image) -> str:
     padded = Image.new("RGB", (image.width + 20, image.height + 20), "white")
     padded.paste(image, (10, 10))
     return pytesseract.image_to_string(
-        padded, config="--oem 3 --psm 6 outputbase digits"
+        padded,
+        config="--oem 3 --psm 6 outputbase digits",
+        timeout=OCR_TIMEOUT_SECONDS,
     )
 
 
@@ -188,17 +203,43 @@ def _ocr_image(image: Image.Image) -> str:
 
 def fetch_image(*, session: Any | None = None, timeout: float = 20.0) -> bytes:
     client = session or requests
-    response = client.get(SOURCE_URL, headers=HEADERS, timeout=timeout)
-    response.raise_for_status()
-    content = response.content
-    if not isinstance(content, (bytes, bytearray)) or not content:
-        raise ValueError("empty image response")
-    if len(content) > MAX_IMAGE_BYTES:
-        raise ValueError("image response is too large")
-    content_type = response.headers.get("Content-Type", "")
-    if content_type and not content_type.lower().startswith("image/"):
-        raise ValueError(f"unexpected content type: {content_type}")
-    return bytes(content)
+    response = client.get(
+        SOURCE_URL,
+        headers=HEADERS,
+        timeout=timeout,
+        stream=True,
+        allow_redirects=False,
+    )
+    try:
+        if 300 <= response.status_code < 400:
+            raise ValueError("image response redirected")
+        response.raise_for_status()
+        content_type = response.headers.get("Content-Type", "")
+        if content_type and not content_type.lower().startswith("image/"):
+            raise ValueError(f"unexpected content type: {content_type}")
+        declared = response.headers.get("Content-Length")
+        if declared:
+            try:
+                declared_size = int(declared)
+            except ValueError:
+                declared_size = None
+            if declared_size is not None and declared_size > MAX_IMAGE_BYTES:
+                raise ValueError("image response is too large")
+        chunks: list[bytes] = []
+        total = 0
+        for chunk in response.iter_content(chunk_size=64 * 1024):
+            if not chunk:
+                continue
+            total += len(chunk)
+            if total > MAX_IMAGE_BYTES:
+                raise ValueError("image response is too large")
+            chunks.append(chunk)
+        content = b"".join(chunks)
+        if not content:
+            raise ValueError("empty image response")
+        return content
+    finally:
+        response.close()
 
 
 def fetch_count(
@@ -256,7 +297,10 @@ def scrape_once(
     except Exception as exc:
         log.exception("scrape failed")
         try:
-            db.set_meta(settings.db_path, "last_scrape_error", f"{type(exc).__name__}: {exc}")
+            # Only the class name is persisted: exception text can contain OCR
+            # output, response headers or URLs and the database is readable by
+            # the web app.  Full details stay in the log above.
+            db.set_meta(settings.db_path, "last_scrape_error", type(exc).__name__)
             db.set_meta(
                 settings.db_path,
                 "last_scrape_attempted",
