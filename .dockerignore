@@ -24,3 +24,8 @@ htmlcov
 .playwright
 test-results
 skills-lock.json
+.env
+.env.*
+!.env.example
+*.pem
+*.key

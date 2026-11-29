@@ -1,3 +1,17 @@
+x-hardening: &hardening
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
 services:
   web:
     build:
@@ -7,14 +21,21 @@ services:
     image: gymstats:latest
     restart: unless-stopped
     user: "${GYMSTATS_UID:-1000}:${GYMSTATS_GID:-1000}"
+    <<: *hardening
+    mem_limit: 1g
+    cpus: 2
+    pids_limit: 256
     ports:
-      - "8081:8081"
+      # Loopback by default; put a reverse proxy on the host in front of it.
+      # Set GYMSTATS_BIND_ADDR=0.0.0.0 only if the proxy runs on another machine.
+      - "${GYMSTATS_BIND_ADDR:-127.0.0.1}:8081:8081"
     environment:
       # Override for a different public origin, e.g. https://gymstats.example.com
       GYMSTATS_SITE_URL: "${GYMSTATS_SITE_URL:-https://gymstats.the-codeboy.com}"
       GYMSTATS_SCHEDULER: "1"
       GYMSTATS_LOG_LEVEL: "${GYMSTATS_LOG_LEVEL:-INFO}"
-      TZ: "Europe/Berlin"
+      TZ: "${GYMSTATS_TZ:-Europe/Berlin}"
+      GYMSTATS_TZ: "${GYMSTATS_TZ:-Europe/Berlin}"
     volumes:
       - "${GYMSTATS_DATA_DIR:-./data}:/data"
     healthcheck:
@@ -32,10 +53,15 @@ services:
     image: gymstats:latest
     restart: unless-stopped
     user: "${GYMSTATS_UID:-1000}:${GYMSTATS_GID:-1000}"
+    <<: *hardening
+    mem_limit: 1g
+    cpus: 2
+    pids_limit: 256
     command: ["gymstats-scraper", "--interval", "60"]
     environment:
       GYMSTATS_LOG_LEVEL: "${GYMSTATS_LOG_LEVEL:-INFO}"
-      TZ: "Europe/Berlin"
+      TZ: "${GYMSTATS_TZ:-Europe/Berlin}"
+      GYMSTATS_TZ: "${GYMSTATS_TZ:-Europe/Berlin}"
     volumes:
       - "${GYMSTATS_DATA_DIR:-./data}:/data"
     depends_on:
@@ -52,10 +78,15 @@ services:
         INSTALL_GPU: "${INSTALL_GPU:-0}"
     image: gymstats:latest
     user: "${GYMSTATS_UID:-1000}:${GYMSTATS_GID:-1000}"
+    <<: *hardening
+    mem_limit: 8g
+    cpus: 4
+    pids_limit: 512
     command: ["gymstats-retrain", "--once"]
     environment:
       GYMSTATS_TORCH_DEVICE: "${GYMSTATS_TORCH_DEVICE:-auto}"
-      TZ: "Europe/Berlin"
+      TZ: "${GYMSTATS_TZ:-Europe/Berlin}"
+      GYMSTATS_TZ: "${GYMSTATS_TZ:-Europe/Berlin}"
     volumes:
       - "${GYMSTATS_DATA_DIR:-./data}:/data"
     gpus: all
