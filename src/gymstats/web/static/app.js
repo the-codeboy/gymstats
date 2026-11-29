@@ -186,10 +186,6 @@
     if (node) node.textContent = text;
   }
 
-  function langRoot() {
-    return lang === "de" ? "/de/" : "/";
-  }
-
   function isClosed(data) {
     return Boolean(data.is_closed);
   }
@@ -248,7 +244,7 @@
   }
 
   function languageHref(data) {
-    const base = lang === "de" ? "/" : "/de/";
+    const base = lang === "de" ? "/language/en" : "/language/de";
     return data.is_today ? base : `${base}?date=${encodeURIComponent(data.date)}`;
   }
 
@@ -1266,7 +1262,7 @@
       clearInterval(refreshTimer);
       refreshTimer = 0;
     }
-    location.assign(langRoot());
+    location.assign("/");
   }
 
   async function refresh() {

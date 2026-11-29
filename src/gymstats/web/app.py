@@ -8,6 +8,7 @@ import logging
 import math
 import os
 import threading
+from contextlib import suppress
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -37,6 +38,8 @@ log = logging.getLogger(__name__)
 
 # Bump the version by changing the files, not by editing a date by hand.
 _ASSET_FILES = ("style.css", "app.js", "theme-init.js")
+LANG_COOKIE = "gymstats-lang"
+_LANG_COOKIE_MAX_AGE = 365 * 24 * 60 * 60
 _STALE_AFTER_SECONDS = 600
 # Values that can terminate the surrounding <script> or break a JS string.
 _JSON_ESCAPE = str.maketrans(
@@ -123,8 +126,20 @@ ERROR_TEXT = {
 }
 
 
-def _language_for_path(path: str) -> str:
-    return "de" if path == "/de" or path.startswith("/de/") else "en"
+def _request_lang() -> str:
+    return "en" if request.cookies.get(LANG_COOKIE) == "en" else "de"
+
+
+def _language_cookie(response: Response, lang: str) -> Response:
+    response.set_cookie(
+        LANG_COOKIE,
+        lang,
+        max_age=_LANG_COOKIE_MAX_AGE,
+        httponly=True,
+        samesite="Lax",
+        path="/",
+    )
+    return response
 
 
 def _data_freshness(watermark: dict[str, Any], now: datetime) -> dict[str, Any]:
@@ -289,10 +304,12 @@ def create_app(
         language = "de" if lang == "de" else "en"
         etag = _payload_etag("html", payload, lang, ASSET_VERSION)
         if _etag_matches(etag):
-            return _not_modified(etag, cache_control=cache_control, language=language)
+            response = _not_modified(etag, cache_control=cache_control, language=language)
+            response.vary.add("Cookie")
+            return response
         copy = seo.copy_for(lang, payload)
         structured = seo.json_ld(lang, payload, settings.site_url, copy=copy)
-        canonical = f"{settings.site_url}/de/" if lang == "de" else f"{settings.site_url}/"
+        canonical = f"{settings.site_url}/"
         initial_json = _dumps(payload)
         html = render_template(
             "index.html",
@@ -302,7 +319,6 @@ def create_app(
             structured=structured,
             payload=payload,
             canonical=canonical,
-            site_url=settings.site_url,
             site_name=seo.SITE_NAME,
             og_image=f"{settings.site_url}/static/og.png?v={ASSET_VERSION}",
             initial_json=initial_json,
@@ -318,6 +334,7 @@ def create_app(
         response.set_etag(etag)
         response.headers["Cache-Control"] = cache_control
         response.headers["Content-Language"] = language
+        response.vary.add("Cookie")
         return response
 
     def render_legal(lang: str, key: str):
@@ -331,7 +348,7 @@ def create_app(
             other_url=other_path,
             other_lang="en" if lang == "de" else "de",
             asset_version=ASSET_VERSION,
-            home_url="/de/" if lang == "de" else "/",
+            home_url="/",
             chrome=CHROME[lang],
             repo_url=seo.REPO_URL,
         )
@@ -341,7 +358,7 @@ def create_app(
         return response
 
     def render_error(code: int, error: Exception | None = None):
-        lang = _language_for_path(request.path)
+        lang = _request_lang()
         text = ERROR_TEXT[lang]
         no_data = (
             code == 404
@@ -349,8 +366,9 @@ def create_app(
         )
         title, detail = text["no_data"] if no_data else text.get(code, text[500])
         # Reflecting the request path here would let /en//evil.com become a
-        # protocol-relative redirect. The language switch goes to its root.
-        other_url = "/" if lang == "de" else "/de/"
+        # protocol-relative redirect. The language switch sets a cookie and
+        # returns to the canonical root.
+        other_url = "/language/en" if lang == "de" else "/language/de"
         response = make_response(
             render_template(
                 "error.html",
@@ -359,29 +377,48 @@ def create_app(
                 detail=detail,
                 lang=lang,
                 asset_version=ASSET_VERSION,
-                home_url="/de/" if lang == "de" else "/",
+                home_url="/",
                 other_url=other_url,
-                other_lang="en" if lang == "de" else "de",
                 chrome=CHROME[lang],
                 repo_url=seo.REPO_URL,
             ),
             code,
         )
         response.headers["Content-Language"] = lang
+        response.vary.add("Cookie")
         return response
 
     @app.get("/")
     def home():
-        return render_day("en")
+        return render_day(_request_lang())
 
+    def legacy_language_redirect(lang: str):
+        target = url_for("home")
+        raw_date = request.args.get("date")
+        if raw_date:
+            target = url_for("home", date=raw_date)
+        return _language_cookie(redirect(target, code=301), lang)
+
+    @app.get("/de")
     @app.get("/de/")
     def home_de():
-        return render_day("de")
+        return legacy_language_redirect("de")
 
     @app.get("/en")
     @app.get("/en/")
     def home_en():
-        return redirect(url_for("home", **request.args.to_dict()), code=301)
+        return legacy_language_redirect("en")
+
+    @app.get("/language/<lang>")
+    def set_language(lang: str):
+        if lang not in {"de", "en"}:
+            abort(404)
+        target = url_for("home")
+        raw_date = request.args.get("date")
+        if raw_date:
+            with suppress(ValueError):
+                target = url_for("home", date=date.fromisoformat(raw_date).isoformat())
+        return _language_cookie(redirect(target, code=303), lang)
 
     @app.get("/imprint/")
     def imprint():

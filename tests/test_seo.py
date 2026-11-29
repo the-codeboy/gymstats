@@ -235,14 +235,14 @@ def test_faq_matches_structured_data_exactly() -> None:
 
 def test_structured_data_has_website_application_and_canonical() -> None:
     payload = make_payload("2026-11-26", future=True)
-    for lang, suffix, language in (("de", "/de/", "de"), ("en", "/", "en")):
+    for lang, language in (("de", "de"), ("en", "en")):
         structured = seo.json_ld(lang, payload, "https://gymstats.example")
         types = [item["@type"] for item in structured]
         assert types == ["WebSite", "WebApplication", "FAQPage"]
         website = structured[0]
         application = structured[1]
         faq = structured[2]
-        assert website["url"] == f"https://gymstats.example{suffix}"
+        assert website["url"] == "https://gymstats.example/"
         assert website["inLanguage"] == language
         assert application["isPartOf"] == {"@id": website["@id"]}
         assert application["isAccessibleForFree"] is True
@@ -252,14 +252,12 @@ def test_structured_data_has_website_application_and_canonical() -> None:
         assert faq["isPartOf"] == {"@id": website["@id"]}
 
 
-def test_website_id_is_language_specific() -> None:
+def test_website_id_is_stable_across_languages() -> None:
     payload = make_payload("2026-11-26", future=True)
     de = seo.json_ld("de", payload, "https://gymstats.example")
     en = seo.json_ld("en", payload, "https://gymstats.example")
-    assert de[0]["@id"] == "https://gymstats.example/de/#website"
-    assert en[0]["@id"] == "https://gymstats.example/#website"
-    assert de[0]["url"] == "https://gymstats.example/de/"
-    assert en[0]["url"] == "https://gymstats.example/"
+    assert de[0]["@id"] == en[0]["@id"] == "https://gymstats.example/#website"
+    assert de[0]["url"] == en[0]["url"] == "https://gymstats.example/"
 
 
 def test_llms_txt_describes_the_actual_forecast() -> None:
@@ -307,17 +305,16 @@ def test_footer_has_weather_attribution_and_legal_links() -> None:
     assert en["privacy_url"] == "/privacy/"
 
 
-def test_sitemap_is_valid_xml_with_language_alternates() -> None:
+def test_sitemap_has_one_canonical_url() -> None:
     settings = SimpleNamespace(site_url="https://gymstats.example")
     xml = seo.sitemap(settings, "2026-11-24")
     root = ET.fromstring(xml)
     namespace = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
     urls = root.findall("sm:url", namespace)
-    assert len(urls) == 2
+    assert len(urls) == 1
     locations = [url.find("sm:loc", namespace).text for url in urls]
-    assert locations == ["https://gymstats.example/", "https://gymstats.example/de/"]
-    alternates = urls[0].findall("sm:link", {"sm": "http://www.w3.org/1999/xhtml"})
-    assert {item.get("hreflang") for item in alternates} == {"en", "de", "x-default"}
+    assert locations == ["https://gymstats.example/"]
+    assert "hreflang" not in xml
     assert urls[0].find("sm:lastmod", namespace).text == "2026-11-24"
 
 
@@ -326,6 +323,7 @@ def test_robots_allows_pages_but_not_api() -> None:
     text = seo.robots(settings)
     assert "Allow: /" in text
     assert "Disallow: /api/" in text
+    assert "Disallow: /language/" in text
     assert "Sitemap: https://gymstats.example/sitemap.xml" in text
 
 

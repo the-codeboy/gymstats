@@ -71,12 +71,12 @@ LEGAL_PAGES: dict[str, dict[str, dict[str, Any]]] = {
                     "heading": "Browser-Speicher",
                     "paragraphs": (
                         "Die gewählte Darstellung (hell/dunkel) wird im localStorage des Browsers "
-                        "gespeichert (Schlüssel gymstats-theme). Für die einmalige Spracherkennung "
-                        "auf der Startseite wird ein Marker im sessionStorage gesetzt (Schlüssel "
-                        "gymstats-lang-auto). Beides bleibt auf dem Gerät und wird nicht an den "
-                        "Server übertragen; die Einträge lassen sich jederzeit über die "
-                        "Browsereinstellungen löschen.",
-                        "Gymstats setzt keine Cookies.",
+                        "gespeichert (Schlüssel gymstats-theme). Die gewählte Sprache wird in einem "
+                        "funktionalen Cookie gespeichert (Schlüssel gymstats-lang), damit die Seite "
+                        "beim nächsten Besuch in derselben Sprache erscheint. Das Cookie wird bei "
+                        "jeder Anfrage an den Server übertragen; Theme und Sprache lassen sich "
+                        "jederzeit über die Browsereinstellungen löschen.",
+                        "Es werden keine Cookies für Analyse, Werbung oder Tracking gesetzt.",
                     ),
                 },
                 {
@@ -164,11 +164,11 @@ LEGAL_PAGES: dict[str, dict[str, dict[str, Any]]] = {
                     "heading": "Browser storage",
                     "paragraphs": (
                         "The selected theme (light/dark) is stored in the browser's localStorage "
-                        "(key gymstats-theme). A one-time language detection on the home page sets a "
-                        "marker in sessionStorage (key gymstats-lang-auto). Both stay on your device "
-                        "and are not sent to the server; you can remove them at any time via your "
-                        "browser settings.",
-                        "Gymstats sets no cookies.",
+                        "(key gymstats-theme). The selected language is stored in a functional cookie "
+                        "(key gymstats-lang) so the page opens in the same language next time. The "
+                        "cookie is sent with every request to the server; theme and language can be "
+                        "removed at any time via your browser settings.",
+                        "No cookies are set for analytics, advertising or tracking.",
                     ),
                 },
                 {

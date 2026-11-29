@@ -362,7 +362,8 @@ def test_llms_txt_summarises_today(web) -> None:
     assert "Current visitors: 77" in text
     assert "Best time to go:" in text
     assert "https://the-codeboy.com/" in text
-    assert f"{settings.site_url}/de/" in text
+    assert f"{settings.site_url}/" in text
+    assert "English and German" in text
     assert f"Today: {now.date().strftime('%A')}" in text
 
 
@@ -466,8 +467,17 @@ def test_html_etag_and_cache_control(web) -> None:
     first = client.get("/")
     assert first.status_code == 200
     etag = first.headers["ETag"]
-    assert first.headers["Content-Language"] == "en"
+    assert first.headers["Content-Language"] == "de"
     assert first.headers["Cache-Control"].startswith("public, max-age=30")
+    assert "Cookie" in first.headers["Vary"]
+
+    client.set_cookie("gymstats-lang", "en")
+    english = client.get("/")
+    assert english.headers["Content-Language"] == "en"
+    assert english.headers["ETag"] != etag
+    assert '<html lang="en">' in english.get_data(as_text=True)
+    client.delete_cookie("gymstats-lang")
+
     second = client.get("/", headers={"If-None-Match": etag})
     assert second.status_code == 304
 
@@ -475,6 +485,23 @@ def test_html_etag_and_cache_control(web) -> None:
     past_response = client.get(f"/?date={past}")
     assert past_response.status_code == 200
     assert "max-age=3600" in past_response.headers["Cache-Control"]
+
+
+def test_language_switch_sets_a_cookie(web) -> None:
+    _, _, client, _ = web
+    english = client.get("/language/en")
+    assert english.status_code == 303
+    assert english.headers["Location"].endswith("/")
+    assert "gymstats-lang=en" in english.headers["Set-Cookie"]
+    assert english.headers["Cache-Control"] == "no-store"
+
+    page = client.get("/")
+    assert page.headers["Content-Language"] == "en"
+
+    german = client.get("/language/de?date=2026-11-24")
+    assert german.status_code == 303
+    assert german.headers["Location"].endswith("/?date=2026-11-24")
+    assert "gymstats-lang=de" in german.headers["Set-Cookie"]
 
 
 def test_gzip_and_security_headers(web) -> None:
@@ -635,16 +662,19 @@ def test_forged_host_is_rejected_before_redirecting(web) -> None:
     assert "evil.example" not in response.get_data(as_text=True)
 
 
-def test_redirects_are_not_cached(web) -> None:
+def test_legacy_language_urls_redirect_to_the_root(web) -> None:
     _, _, client, _ = web
     response = client.get("/en")
     assert response.status_code == 301
     assert response.headers["Location"].endswith("/")
+    assert "gymstats-lang=en" in response.headers["Set-Cookie"]
     assert response.headers["Cache-Control"] == "no-store"
 
-    permanent = client.get("/de/")
-    assert permanent.status_code == 200
-    assert permanent.headers["Content-Language"] == "de"
+    permanent = client.get("/de/?date=2026-11-24")
+    assert permanent.status_code == 301
+    assert permanent.headers["Location"].endswith("/?date=2026-11-24")
+    assert "gymstats-lang=de" in permanent.headers["Set-Cookie"]
+    assert permanent.headers["Cache-Control"] == "no-store"
 
 
 @pytest.mark.parametrize(

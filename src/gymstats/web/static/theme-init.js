@@ -3,7 +3,6 @@
 
   const root = document.documentElement;
   const themeKey = "gymstats-theme";
-  const autoLangKey = "gymstats-lang-auto";
 
   function stored(storage, key) {
     try {
@@ -11,21 +10,6 @@
     } catch {
       return null;
     }
-  }
-
-  // The URL owns the language: / is English and /de/ is German. Only a bare
-  // "/" on the first visit in a session may pick German from the browser; the
-  // session marker stops it from redirecting again (or looping).
-  const bareRoot = location.pathname === "/" && !location.search && !location.hash;
-  if (bareRoot && !stored(sessionStorage, autoLangKey)) {
-    try {
-      sessionStorage.setItem(autoLangKey, "1");
-    } catch {
-      // Without session storage a redirect would still not loop: replace()
-      // removes the bare "/" entry from history.
-    }
-    const browserLang = (navigator.languages?.[0] || navigator.language || "").toLowerCase();
-    if (browserLang.startsWith("de")) location.replace("/de/");
   }
 
   const savedTheme = stored(localStorage, themeKey);

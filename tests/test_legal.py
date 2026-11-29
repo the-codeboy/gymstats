@@ -37,7 +37,6 @@ def pages(tmp_path_factory):
     app = create_app(settings, start_scheduler=False)
     app.config["PROPAGATE_EXCEPTIONS"] = False
 
-    @app.get("/de/boom")
     @app.get("/boom")
     def boom():
         raise RuntimeError("boom")
@@ -63,9 +62,10 @@ def test_legal_pages_are_localized(pages) -> None:
     privacy = client.get("/de/datenschutz/").get_data(as_text=True)
     assert "localStorage" in privacy
     assert "gymstats-theme" in privacy
+    assert "gymstats-lang" in privacy
     assert "Open-Meteo" in privacy
     assert "ERA5" in privacy
-    assert "keine Cookies" in privacy
+    assert "keine Cookies für Analyse" in privacy
 
     en = client.get("/imprint/")
     assert en.status_code == 200
@@ -79,40 +79,50 @@ def test_legal_pages_are_localized(pages) -> None:
 
     privacy_en = client.get("/privacy/").get_data(as_text=True)
     assert "localStorage" in privacy_en
+    assert "gymstats-lang" in privacy_en
     assert "Open-Meteo" in privacy_en
-    assert "no cookies" in privacy_en
+    assert "No cookies are set for analytics" in privacy_en
 
 
 def test_home_footer_links_legal_pages_and_weather(pages) -> None:
     _, _, client = pages
-    de = client.get("/de/").get_data(as_text=True)
+    client.delete_cookie("gymstats-lang")
+    de = client.get("/").get_data(as_text=True)
     assert 'href="/de/impressum/"' in de
     assert 'href="/de/datenschutz/"' in de
     assert "Open-Meteo" in de
     assert "ERA5" in de
 
+    client.set_cookie("gymstats-lang", "en")
     en = client.get("/").get_data(as_text=True)
     assert 'href="/imprint/"' in en
     assert 'href="/privacy/"' in en
     assert "Open-Meteo" in en
+    client.delete_cookie("gymstats-lang")
 
 
 def test_language_switch_labels_match_page_language(pages) -> None:
     _, _, client = pages
-    de = client.get("/de/").get_data(as_text=True)
+    client.delete_cookie("gymstats-lang")
+    de = client.get("/").get_data(as_text=True)
     assert 'aria-label="Auf Englisch wechseln"' in de
+    assert 'href="/language/en"' in de
     assert '<span class="is-active" lang="de">DE</span>' in de
 
+    client.set_cookie("gymstats-lang", "en")
     en = client.get("/").get_data(as_text=True)
     assert 'aria-label="Switch to German"' in en
+    assert 'href="/language/de"' in en
     assert "Auf Deutsch wechseln" not in en
     assert "Auf Englisch wechseln" not in en
     assert '<span class="is-active" lang="en">EN</span>' in en
+    client.delete_cookie("gymstats-lang")
 
 
 def test_unknown_route_is_localized(pages) -> None:
     _, _, client = pages
-    de = client.get("/de/missing-page")
+    client.delete_cookie("gymstats-lang")
+    de = client.get("/missing-page")
     assert de.status_code == 404
     html = de.get_data(as_text=True)
     assert "Seite nicht gefunden" in html
@@ -120,46 +130,56 @@ def test_unknown_route_is_localized(pages) -> None:
     assert f'style.css?v={ASSET_VERSION}' in html
     assert '?v=2"' not in html
 
+    client.set_cookie("gymstats-lang", "en")
     en = client.get("/missing-page")
     assert en.status_code == 404
     html = en.get_data(as_text=True)
     assert "Page not found" in html
     assert "Switch to German" in html
     assert "Auf Englisch wechseln" not in html
+    client.delete_cookie("gymstats-lang")
 
 
 def test_missing_date_explains_no_data(pages) -> None:
     _, _, client = pages
-    de = client.get("/de/?date=1990-01-01")
+    client.delete_cookie("gymstats-lang")
+    de = client.get("/?date=1990-01-01")
     assert de.status_code == 404
     html = de.get_data(as_text=True)
     assert "Keine Daten für dieses Datum" in html
     assert "Für dieses Datum liegen keine Messwerte vor" in html
 
+    client.set_cookie("gymstats-lang", "en")
     en = client.get("/?date=1990-01-01")
     assert en.status_code == 404
     html = en.get_data(as_text=True)
     assert "No data for this date" in html
     assert "There are no readings for this date" in html
+    client.delete_cookie("gymstats-lang")
 
 
 def test_bad_date_and_server_error_pages(pages) -> None:
     _, _, client = pages
-    bad = client.get("/de/?date=not-a-date")
+    client.delete_cookie("gymstats-lang")
+    bad = client.get("/?date=not-a-date")
     assert bad.status_code == 400
     assert "Ungültige Anfrage" in bad.get_data(as_text=True)
 
+    client.set_cookie("gymstats-lang", "en")
     bad_en = client.get("/?date=not-a-date")
     assert bad_en.status_code == 400
     assert "Bad request" in bad_en.get_data(as_text=True)
+    client.delete_cookie("gymstats-lang")
 
-    error = client.get("/de/boom")
+    error = client.get("/boom")
     assert error.status_code == 500
     assert "Interner Fehler" in error.get_data(as_text=True)
 
+    client.set_cookie("gymstats-lang", "en")
     error_en = client.get("/boom")
     assert error_en.status_code == 500
     assert "Internal error" in error_en.get_data(as_text=True)
+    client.delete_cookie("gymstats-lang")
 
 
 def test_asset_version_comes_from_static_content() -> None:

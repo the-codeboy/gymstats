@@ -1,9 +1,10 @@
 """Copy, metadata and structured data for the one Gymstats page.
 
 The template, the FAQ block and the JSON-LD all read from the same functions
-so visible copy and structured data cannot drift apart.  The page exists in
-English (``/``) and German (``/de/``); date-specific views keep the same
-canonical URL and only change the copy around the data.
+so visible copy and structured data cannot drift apart.  English and German
+share one URL (``/``); the visitor's saved preference selects the language, so
+date-specific views keep the same canonical URL and there are no hreflang
+alternates.
 """
 
 from __future__ import annotations
@@ -648,7 +649,7 @@ def json_ld(
     copy: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     copy = copy or copy_for(lang, payload)
-    canonical = f"{site_url}/de/" if lang == "de" else f"{site_url}/"
+    canonical = f"{site_url}/"
     language = "de" if lang == "de" else "en"
     website_id = f"{canonical}#website"
     application_id = f"{canonical}#application"
@@ -718,8 +719,7 @@ def llms_txt(payload: dict[str, Any], site_url: str) -> str:
         "",
         "## Links",
         "",
-        f"- English site: {site_url}/",
-        f"- German site: {site_url}/de/",
+        f"- Site: {site_url}/ (English and German; the language follows the saved preference)",
         f"- Source data: {SOURCE_URL}",
         f"- Creator: the-codeboy — {CREATOR_URL}",
         f"- Source code: {REPO_URL}",
@@ -827,32 +827,17 @@ def llms_txt(payload: dict[str, Any], site_url: str) -> str:
 
 def sitemap(settings, lastmod: str) -> str:
     base = settings.site_url
-    entries = [
-        ("/", "1.0"),
-        ("/de/", "0.9"),
-    ]
-    urls = []
-    for path, priority in entries:
-        url = f"{base}{path}"
-        alternates = (
-            f'<xhtml:link rel="alternate" hreflang="de" href="{html.escape(base + "/de/", quote=True)}"/>'
-            f'<xhtml:link rel="alternate" hreflang="en" href="{html.escape(base + "/", quote=True)}"/>'
-            f'<xhtml:link rel="alternate" hreflang="x-default" href="{html.escape(base + "/", quote=True)}"/>'
-        )
-        urls.append(
-            "<url>"
-            f"<loc>{html.escape(url)}</loc>"
-            f"<lastmod>{html.escape(lastmod)}</lastmod>"
-            "<changefreq>daily</changefreq>"
-            f"<priority>{priority}</priority>"
-            f"{alternates}"
-            "</url>"
-        )
+    url = f"{base}/"
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
-        'xmlns:xhtml="http://www.w3.org/1999/xhtml">'
-        f"{''.join(urls)}</urlset>"
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        "<url>"
+        f"<loc>{html.escape(url)}</loc>"
+        f"<lastmod>{html.escape(lastmod)}</lastmod>"
+        "<changefreq>daily</changefreq>"
+        "<priority>1.0</priority>"
+        "</url>"
+        "</urlset>"
     )
 
 
@@ -861,5 +846,6 @@ def robots(settings) -> str:
         "User-agent: *\n"
         "Allow: /\n"
         "Disallow: /api/\n"
+        "Disallow: /language/\n"
         f"Sitemap: {settings.site_url}/sitemap.xml\n"
     )
