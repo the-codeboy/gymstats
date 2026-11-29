@@ -22,6 +22,7 @@ WEEKDAYS_SHORT = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 HISTORY_DAYS = 30
 SCRAPE_STALE_SECONDS = 10 * 60
+FORECAST_BLEND_MINUTES = 15
 
 
 def scrape_status(settings: Settings, now: datetime) -> tuple[datetime | None, str | None, bool]:
@@ -53,6 +54,44 @@ def _forecast_peak(forecast: list[list[float]] | None) -> float | None:
         if len(point) > 2 and point[2] is not None
     ]
     return max(values) if values else None
+
+
+def _blend_forecast(
+    forecast: list[list[float]] | None,
+    anchor_at: datetime | None,
+    anchor_value: float | None,
+) -> list[list[float]] | None:
+    """Pull a stale today forecast back to the latest observation.
+
+    The forecast cache can be older than the latest reading.  Starting at the
+    observation and decaying the correction over a short window keeps the line
+    connected without throwing away the rest of the forecast.
+    """
+    if not forecast or anchor_at is None or anchor_value is None:
+        return forecast
+    anchor_ms = gym_data.epoch_ms(anchor_at)
+    future = [point for point in forecast if point and point[0] >= anchor_ms]
+    first = next(
+        (point for point in future if len(point) > 2 and point[2] is not None),
+        None,
+    )
+    if first is None:
+        return forecast
+    offset = float(anchor_value) - float(first[2])
+    anchor = float(anchor_value)
+    window_ms = FORECAST_BLEND_MINUTES * 60_000
+    blended: list[list[float]] = [[anchor_ms, anchor, anchor, anchor]]
+    for point in future:
+        epoch = float(point[0])
+        if epoch <= anchor_ms:
+            continue
+        weight = max(0.0, 1.0 - (epoch - anchor_ms) / window_ms)
+        values: list[float | None] = [point[0]]
+        for index in (1, 2, 3):
+            raw = point[index] if len(point) > index else None
+            values.append(None if raw is None else float(raw) + offset * weight)
+        blended.append(values)  # type: ignore[arg-type]
+    return blended
 
 
 def _chart_scale(
@@ -180,6 +219,8 @@ class DayService:
                     "kind": cached.get("kind", "baseline"),
                     "origin": cached.get("origin"),
                 }
+        if is_today and forecast and last_value is not None and last_at is not None:
+            forecast = _blend_forecast(forecast, last_at, last_value)
         best_windows = {} if day < today else self._best_windows(series, forecast, now, is_today, day)
         week = self._week(day, now, first_day, last_day, horizon)
         selected_peak = None

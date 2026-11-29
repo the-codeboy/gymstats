@@ -16,7 +16,7 @@ from gymstats import data as gym_data
 from gymstats import db
 from gymstats.config import Settings
 from gymstats.web.app import _dumps, create_app
-from gymstats.web.day import DayService, _chart_scale
+from gymstats.web.day import DayService, _blend_forecast, _chart_scale
 
 
 def make_settings(tmp_path: Path, **overrides) -> Settings:
@@ -87,6 +87,30 @@ def test_chart_scale_uses_fixed_steps_and_caps_outliers() -> None:
         date(2026, 11, 25): 200.0,
     }
     assert _chart_scale(values, peaks) == 100
+
+
+def test_forecast_blend_connects_to_latest_observation() -> None:
+    from zoneinfo import ZoneInfo
+
+    tz = ZoneInfo("Europe/Berlin")
+    anchor = datetime(2026, 11, 29, 12, 0, tzinfo=tz)
+
+    def point(minutes: int, p10: float, p50: float, p90: float) -> list[float]:
+        return [
+            gym_data.epoch_ms(anchor + timedelta(minutes=minutes), tz),
+            p10,
+            p50,
+            p90,
+        ]
+
+    forecast = [point(5, 90, 100, 110), point(10, 95, 110, 120), point(20, 100, 130, 140)]
+    blended = _blend_forecast(forecast, anchor, 80.0)
+    assert blended is not None
+    assert blended[0] == [gym_data.epoch_ms(anchor, tz), 80.0, 80.0, 80.0]
+    assert blended[1][2] == pytest.approx(86.666, abs=0.01)
+    assert blended[2][2] == pytest.approx(103.333, abs=0.01)
+    assert blended[3][2] == pytest.approx(130.0, abs=0.01)
+    assert blended[3][1] == pytest.approx(100.0, abs=0.01)
 
 
 def test_chart_scale_never_clips_the_selected_peak() -> None:
