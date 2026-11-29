@@ -950,7 +950,18 @@
     }
   }
 
-  function update(data, { animate = false } = {}) {
+  function chartSignature(data) {
+    return JSON.stringify([
+      data.date,
+      data.chart,
+      data.actual,
+      data.forecast,
+      data.week?.scale,
+      data.is_closed,
+    ]);
+  }
+
+  function update(data, { animate = false, drawChart = true } = {}) {
     if (!data) return;
     payload = data;
     updateMetadata(data);
@@ -958,7 +969,7 @@
     updateLegend(data);
     updateBestWindows(data);
     updateFaq(data);
-    draw(data, { animate });
+    if (drawChart) draw(data, { animate });
   }
 
   const WEEKDAY_LABELS = {
@@ -1181,7 +1192,7 @@
     if (selected) selected.focus({ preventScroll: true });
   }
 
-  function applyDay(data, { push = false, focus = false } = {}) {
+  function applyDay(data, { push = false, focus = false, animate = false, drawChart = true } = {}) {
     if (!data || !data.date) return;
     const url = new URL(location.href);
     if (data.is_today) url.searchParams.delete("date");
@@ -1192,7 +1203,7 @@
     if (push && url.toString() !== location.href) {
       history.pushState({ date: data.date }, "", url);
     }
-    update(data, { animate: true });
+    update(data, { animate, drawChart });
     updateWeek(data);
     if (focus) focusSelectedDay();
   }
@@ -1202,8 +1213,10 @@
     if (navController) navController.abort();
     navController = typeof AbortController === "function" ? new AbortController() : null;
     const cached = cachedDay(date);
+    let cachedChart = null;
     if (cached) {
-      applyDay(cached, { push, focus });
+      applyDay(cached, { push, focus, animate: true });
+      cachedChart = chartSignature(cached);
       if (!cached.is_today) {
         setBusy(false);
         return;
@@ -1224,7 +1237,15 @@
       const data = await response.json();
       if (token !== navToken) return;
       cacheDay(data);
-      applyDay(data, { push, focus });
+      // If the cached today paint already ran, update it without replaying the
+      // chart reveal; skip the second draw when the series did not change.
+      const sameChart = cachedChart !== null && cachedChart === chartSignature(data);
+      applyDay(data, {
+        push,
+        focus,
+        animate: !cached,
+        drawChart: !sameChart,
+      });
     } catch (error) {
       if (token !== navToken || (error && error.name === "AbortError")) return;
       if (cached) return;
