@@ -618,8 +618,8 @@ def test_security_policy_directives(web) -> None:
     response = client.get("/")
     directives = _directives(response.headers["Content-Security-Policy"])
     assert directives["default-src"] == "'self'"
-    assert directives["script-src"] == "'self' https://umami.jerks.the-codeboy.com"
-    assert directives["connect-src"] == "'self' https://umami.jerks.the-codeboy.com"
+    assert directives["script-src"] == "'self' https://mami.jerks.the-codeboy.com"
+    assert directives["connect-src"] == "'self' https://mami.jerks.the-codeboy.com"
     assert directives["base-uri"] == "'none'"
     assert directives["object-src"] == "'none'"
     assert directives["frame-src"] == "'none'"
@@ -708,10 +708,10 @@ def test_umami_tracker_is_loaded_on_the_home_page(web) -> None:
     _, _, client, _ = web
     response = client.get("/")
     html = response.get_data(as_text=True)
-    assert 'src="https://umami.jerks.the-codeboy.com/script.js"' in html
+    assert 'src="https://mami.jerks.the-codeboy.com/script.js"' in html
     assert 'data-website-id="5104dcd8-5999-4303-b54e-67ce63e9267a"' in html
     assert 'data-domains="gymstats.the-codeboy.com"' in html
-    assert "script-src 'self' https://umami.jerks.the-codeboy.com" in response.headers[
+    assert "script-src 'self' https://mami.jerks.the-codeboy.com" in response.headers[
         "Content-Security-Policy"
     ]
 
